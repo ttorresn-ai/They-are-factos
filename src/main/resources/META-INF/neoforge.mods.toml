@@ -1,0 +1,37 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="rtscolony"
+version="0.1.0"
+displayName="RTS Colony"
+description="City building con elementos RTS."
+
+[[dependencies.rtscolony]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.rtscolony]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.rtscolony]]
+modId="createdeco"
+type="required"
+versionRange="[2.0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.rtscolony]]
+modId="refurbished_furniture"
+type="required"
+versionRange="[1.0.22,)"
+ordering="AFTER"
+side="BOTH"
