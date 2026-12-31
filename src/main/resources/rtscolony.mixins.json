@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "com.ejemplo.rtscolony.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8.5",
+  "mixins": ["HordePushMixin", "HordeRepathMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

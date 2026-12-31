@@ -1,0 +1,1191 @@
+{
+ "select.town_hall": {
+  "sounds": [
+   "rtscolony:select/town_hall"
+  ]
+ },
+ "select.tent": {
+  "sounds": [
+   "rtscolony:select/tent"
+  ]
+ },
+ "select.house": {
+  "sounds": [
+   "rtscolony:select/house"
+  ]
+ },
+ "select.apartments": {
+  "sounds": [
+   "rtscolony:select/apartments"
+  ]
+ },
+ "select.school": {
+  "sounds": [
+   "rtscolony:select/school"
+  ]
+ },
+ "select.hospital": {
+  "sounds": [
+   "rtscolony:select/hospital"
+  ]
+ },
+ "select.deposit": {
+  "sounds": [
+   "rtscolony:select/deposit"
+  ]
+ },
+ "select.park": {
+  "sounds": [
+   "rtscolony:select/park"
+  ]
+ },
+ "select.market": {
+  "sounds": [
+   "rtscolony:select/market"
+  ]
+ },
+ "select.bank": {
+  "sounds": [
+   "rtscolony:select/bank"
+  ]
+ },
+ "select.water": {
+  "sounds": [
+   "rtscolony:select/water"
+  ]
+ },
+ "select.gas": {
+  "sounds": [
+   "rtscolony:select/gas"
+  ]
+ },
+ "select.police": {
+  "sounds": [
+   "rtscolony:select/police"
+  ]
+ },
+ "select.fire": {
+  "sounds": [
+   "rtscolony:select/fire"
+  ]
+ },
+ "select.laboratory": {
+  "sounds": [
+   "rtscolony:select/laboratory"
+  ]
+ },
+ "select.greenhouse": {
+  "sounds": [
+   "rtscolony:select/greenhouse"
+  ]
+ },
+ "select.sawmill": {
+  "sounds": [
+   "rtscolony:select/sawmill"
+  ]
+ },
+ "select.quarry": {
+  "sounds": [
+   "rtscolony:select/quarry"
+  ]
+ },
+ "select.mine": {
+  "sounds": [
+   "rtscolony:select/mine"
+  ]
+ },
+ "select.farm": {
+  "sounds": [
+   "rtscolony:select/farm"
+  ]
+ },
+ "select.hunter": {
+  "sounds": [
+   "rtscolony:select/hunter"
+  ]
+ },
+ "select.fishery": {
+  "sounds": [
+   "rtscolony:select/fishery"
+  ]
+ },
+ "select.mill": {
+  "sounds": [
+   "rtscolony:select/mill"
+  ]
+ },
+ "select.wood_workshop": {
+  "sounds": [
+   "rtscolony:select/wood_workshop"
+  ]
+ },
+ "select.stone_workshop": {
+  "sounds": [
+   "rtscolony:select/stone_workshop"
+  ]
+ },
+ "select.foundry": {
+  "sounds": [
+   "rtscolony:select/foundry"
+  ]
+ },
+ "select.coal_plant": {
+  "sounds": [
+   "rtscolony:select/coal_plant"
+  ]
+ },
+ "select.plant": {
+  "sounds": [
+   "rtscolony:select/plant"
+  ]
+ },
+ "select.pole_wood": {
+  "sounds": [
+   "rtscolony:select/pole_wood"
+  ]
+ },
+ "select.pole_concrete": {
+  "sounds": [
+   "rtscolony:select/pole_concrete"
+  ]
+ },
+ "select.pylon": {
+  "sounds": [
+   "rtscolony:select/pylon"
+  ]
+ },
+ "select.wall": {
+  "sounds": [
+   "rtscolony:select/wall"
+  ]
+ },
+ "select.gate": {
+  "sounds": [
+   "rtscolony:select/gate"
+  ]
+ },
+ "select.tower": {
+  "sounds": [
+   "rtscolony:select/tower"
+  ]
+ },
+ "select.ballista": {
+  "sounds": [
+   "rtscolony:select/ballista"
+  ]
+ },
+ "select.barracks": {
+  "sounds": [
+   "rtscolony:select/barracks"
+  ]
+ },
+ "select.rifle_range": {
+  "sounds": [
+   "rtscolony:select/rifle_range"
+  ]
+ },
+ "select.armory": {
+  "sounds": [
+   "rtscolony:select/armory"
+  ]
+ },
+ "select.sniper_post": {
+  "sounds": [
+   "rtscolony:select/sniper_post"
+  ]
+ },
+ "select.arsenal": {
+  "sounds": [
+   "rtscolony:select/arsenal"
+  ]
+ },
+ "select.war_lab": {
+  "sounds": [
+   "rtscolony:select/war_lab"
+  ]
+ },
+ "select.garage": {
+  "sounds": [
+   "rtscolony:select/garage"
+  ]
+ },
+ "select.tank_factory": {
+  "sounds": [
+   "rtscolony:select/tank_factory"
+  ]
+ },
+ "select.artillery_park": {
+  "sounds": [
+   "rtscolony:select/artillery_park"
+  ]
+ },
+ "select.air_defense": {
+  "sounds": [
+   "rtscolony:select/air_defense"
+  ]
+ },
+ "select.helipad": {
+  "sounds": [
+   "rtscolony:select/helipad"
+  ]
+ },
+ "select.airport": {
+  "sounds": [
+   "rtscolony:select/airport"
+  ]
+ },
+ "select.runway": {
+  "sounds": [
+   "rtscolony:select/runway"
+  ]
+ },
+ "select.naval_yard": {
+  "sounds": [
+   "rtscolony:select/naval_yard"
+  ]
+ },
+ "select.design": {
+  "sounds": [
+   "rtscolony:select/design"
+  ]
+ },
+ "select.default": {
+  "sounds": [
+   "rtscolony:select/default"
+  ]
+ },
+ "calle.frase0": {
+  "sounds": [
+   "rtscolony:calle/frase0"
+  ]
+ },
+ "calle.frase1": {
+  "sounds": [
+   "rtscolony:calle/frase1"
+  ]
+ },
+ "calle.frase2": {
+  "sounds": [
+   "rtscolony:calle/frase2"
+  ]
+ },
+ "calle.frase3": {
+  "sounds": [
+   "rtscolony:calle/frase3"
+  ]
+ },
+ "calle.frase4": {
+  "sounds": [
+   "rtscolony:calle/frase4"
+  ]
+ },
+ "calle.frase5": {
+  "sounds": [
+   "rtscolony:calle/frase5"
+  ]
+ },
+ "calle.frase6": {
+  "sounds": [
+   "rtscolony:calle/frase6"
+  ]
+ },
+ "calle.frase7": {
+  "sounds": [
+   "rtscolony:calle/frase7"
+  ]
+ },
+ "calle.frase8": {
+  "sounds": [
+   "rtscolony:calle/frase8"
+  ]
+ },
+ "calle.frase9": {
+  "sounds": [
+   "rtscolony:calle/frase9"
+  ]
+ },
+ "calle.frase10": {
+  "sounds": [
+   "rtscolony:calle/frase10"
+  ]
+ },
+ "calle.frase11": {
+  "sounds": [
+   "rtscolony:calle/frase11"
+  ]
+ },
+ "calle.peligro0": {
+  "sounds": [
+   "rtscolony:calle/peligro0"
+  ]
+ },
+ "calle.peligro1": {
+  "sounds": [
+   "rtscolony:calle/peligro1"
+  ]
+ },
+ "calle.peligro2": {
+  "sounds": [
+   "rtscolony:calle/peligro2"
+  ]
+ },
+ "calle.peligro3": {
+  "sounds": [
+   "rtscolony:calle/peligro3"
+  ]
+ },
+ "calle.murmullo": {
+  "sounds": [
+   "rtscolony:calle/murmullo0",
+   "rtscolony:calle/murmullo1",
+   "rtscolony:calle/murmullo2"
+  ]
+ },
+ "alerta.sirena": {
+  "sounds": [
+   "rtscolony:alerta/sirena"
+  ]
+ },
+ "voice.exploradora.listo0": {
+  "sounds": [
+   "rtscolony:voz/exploradora/listo0"
+  ]
+ },
+ "voice.exploradora.elegir0": {
+  "sounds": [
+   "rtscolony:voz/exploradora/elegir0"
+  ]
+ },
+ "voice.exploradora.elegir1": {
+  "sounds": [
+   "rtscolony:voz/exploradora/elegir1"
+  ]
+ },
+ "voice.exploradora.elegir2": {
+  "sounds": [
+   "rtscolony:voz/exploradora/elegir2"
+  ]
+ },
+ "voice.exploradora.mover0": {
+  "sounds": [
+   "rtscolony:voz/exploradora/mover0"
+  ]
+ },
+ "voice.exploradora.mover1": {
+  "sounds": [
+   "rtscolony:voz/exploradora/mover1"
+  ]
+ },
+ "voice.exploradora.mover2": {
+  "sounds": [
+   "rtscolony:voz/exploradora/mover2"
+  ]
+ },
+ "voice.exploradora.atacar0": {
+  "sounds": [
+   "rtscolony:voz/exploradora/atacar0"
+  ]
+ },
+ "voice.exploradora.atacar1": {
+  "sounds": [
+   "rtscolony:voz/exploradora/atacar1"
+  ]
+ },
+ "voice.exploradora.atacar2": {
+  "sounds": [
+   "rtscolony:voz/exploradora/atacar2"
+  ]
+ },
+ "voice.exploradora.quieto0": {
+  "sounds": [
+   "rtscolony:voz/exploradora/quieto0"
+  ]
+ },
+ "voice.exploradora.quieto1": {
+  "sounds": [
+   "rtscolony:voz/exploradora/quieto1"
+  ]
+ },
+ "voice.exploradora.harto0": {
+  "sounds": [
+   "rtscolony:voz/exploradora/harto0"
+  ]
+ },
+ "voice.exploradora.harto1": {
+  "sounds": [
+   "rtscolony:voz/exploradora/harto1"
+  ]
+ },
+ "voice.soldado.listo0": {
+  "sounds": [
+   "rtscolony:voz/soldado/listo0"
+  ]
+ },
+ "voice.soldado.elegir0": {
+  "sounds": [
+   "rtscolony:voz/soldado/elegir0"
+  ]
+ },
+ "voice.soldado.elegir1": {
+  "sounds": [
+   "rtscolony:voz/soldado/elegir1"
+  ]
+ },
+ "voice.soldado.elegir2": {
+  "sounds": [
+   "rtscolony:voz/soldado/elegir2"
+  ]
+ },
+ "voice.soldado.mover0": {
+  "sounds": [
+   "rtscolony:voz/soldado/mover0"
+  ]
+ },
+ "voice.soldado.mover1": {
+  "sounds": [
+   "rtscolony:voz/soldado/mover1"
+  ]
+ },
+ "voice.soldado.mover2": {
+  "sounds": [
+   "rtscolony:voz/soldado/mover2"
+  ]
+ },
+ "voice.soldado.atacar0": {
+  "sounds": [
+   "rtscolony:voz/soldado/atacar0"
+  ]
+ },
+ "voice.soldado.atacar1": {
+  "sounds": [
+   "rtscolony:voz/soldado/atacar1"
+  ]
+ },
+ "voice.soldado.atacar2": {
+  "sounds": [
+   "rtscolony:voz/soldado/atacar2"
+  ]
+ },
+ "voice.soldado.quieto0": {
+  "sounds": [
+   "rtscolony:voz/soldado/quieto0"
+  ]
+ },
+ "voice.soldado.quieto1": {
+  "sounds": [
+   "rtscolony:voz/soldado/quieto1"
+  ]
+ },
+ "voice.soldado.harto0": {
+  "sounds": [
+   "rtscolony:voz/soldado/harto0"
+  ]
+ },
+ "voice.soldado.harto1": {
+  "sounds": [
+   "rtscolony:voz/soldado/harto1"
+  ]
+ },
+ "voice.francotirador.listo0": {
+  "sounds": [
+   "rtscolony:voz/francotirador/listo0"
+  ]
+ },
+ "voice.francotirador.elegir0": {
+  "sounds": [
+   "rtscolony:voz/francotirador/elegir0"
+  ]
+ },
+ "voice.francotirador.elegir1": {
+  "sounds": [
+   "rtscolony:voz/francotirador/elegir1"
+  ]
+ },
+ "voice.francotirador.elegir2": {
+  "sounds": [
+   "rtscolony:voz/francotirador/elegir2"
+  ]
+ },
+ "voice.francotirador.mover0": {
+  "sounds": [
+   "rtscolony:voz/francotirador/mover0"
+  ]
+ },
+ "voice.francotirador.mover1": {
+  "sounds": [
+   "rtscolony:voz/francotirador/mover1"
+  ]
+ },
+ "voice.francotirador.mover2": {
+  "sounds": [
+   "rtscolony:voz/francotirador/mover2"
+  ]
+ },
+ "voice.francotirador.atacar0": {
+  "sounds": [
+   "rtscolony:voz/francotirador/atacar0"
+  ]
+ },
+ "voice.francotirador.atacar1": {
+  "sounds": [
+   "rtscolony:voz/francotirador/atacar1"
+  ]
+ },
+ "voice.francotirador.atacar2": {
+  "sounds": [
+   "rtscolony:voz/francotirador/atacar2"
+  ]
+ },
+ "voice.francotirador.quieto0": {
+  "sounds": [
+   "rtscolony:voz/francotirador/quieto0"
+  ]
+ },
+ "voice.francotirador.quieto1": {
+  "sounds": [
+   "rtscolony:voz/francotirador/quieto1"
+  ]
+ },
+ "voice.francotirador.harto0": {
+  "sounds": [
+   "rtscolony:voz/francotirador/harto0"
+  ]
+ },
+ "voice.francotirador.harto1": {
+  "sounds": [
+   "rtscolony:voz/francotirador/harto1"
+  ]
+ },
+ "voice.piromano.listo0": {
+  "sounds": [
+   "rtscolony:voz/piromano/listo0"
+  ]
+ },
+ "voice.piromano.elegir0": {
+  "sounds": [
+   "rtscolony:voz/piromano/elegir0"
+  ]
+ },
+ "voice.piromano.elegir1": {
+  "sounds": [
+   "rtscolony:voz/piromano/elegir1"
+  ]
+ },
+ "voice.piromano.elegir2": {
+  "sounds": [
+   "rtscolony:voz/piromano/elegir2"
+  ]
+ },
+ "voice.piromano.mover0": {
+  "sounds": [
+   "rtscolony:voz/piromano/mover0"
+  ]
+ },
+ "voice.piromano.mover1": {
+  "sounds": [
+   "rtscolony:voz/piromano/mover1"
+  ]
+ },
+ "voice.piromano.mover2": {
+  "sounds": [
+   "rtscolony:voz/piromano/mover2"
+  ]
+ },
+ "voice.piromano.atacar0": {
+  "sounds": [
+   "rtscolony:voz/piromano/atacar0"
+  ]
+ },
+ "voice.piromano.atacar1": {
+  "sounds": [
+   "rtscolony:voz/piromano/atacar1"
+  ]
+ },
+ "voice.piromano.atacar2": {
+  "sounds": [
+   "rtscolony:voz/piromano/atacar2"
+  ]
+ },
+ "voice.piromano.quieto0": {
+  "sounds": [
+   "rtscolony:voz/piromano/quieto0"
+  ]
+ },
+ "voice.piromano.quieto1": {
+  "sounds": [
+   "rtscolony:voz/piromano/quieto1"
+  ]
+ },
+ "voice.piromano.harto0": {
+  "sounds": [
+   "rtscolony:voz/piromano/harto0"
+  ]
+ },
+ "voice.piromano.harto1": {
+  "sounds": [
+   "rtscolony:voz/piromano/harto1"
+  ]
+ },
+ "voice.borrachin.listo0": {
+  "sounds": [
+   "rtscolony:voz/borrachin/listo0"
+  ]
+ },
+ "voice.borrachin.elegir0": {
+  "sounds": [
+   "rtscolony:voz/borrachin/elegir0"
+  ]
+ },
+ "voice.borrachin.elegir1": {
+  "sounds": [
+   "rtscolony:voz/borrachin/elegir1"
+  ]
+ },
+ "voice.borrachin.elegir2": {
+  "sounds": [
+   "rtscolony:voz/borrachin/elegir2"
+  ]
+ },
+ "voice.borrachin.mover0": {
+  "sounds": [
+   "rtscolony:voz/borrachin/mover0"
+  ]
+ },
+ "voice.borrachin.mover1": {
+  "sounds": [
+   "rtscolony:voz/borrachin/mover1"
+  ]
+ },
+ "voice.borrachin.mover2": {
+  "sounds": [
+   "rtscolony:voz/borrachin/mover2"
+  ]
+ },
+ "voice.borrachin.atacar0": {
+  "sounds": [
+   "rtscolony:voz/borrachin/atacar0"
+  ]
+ },
+ "voice.borrachin.atacar1": {
+  "sounds": [
+   "rtscolony:voz/borrachin/atacar1"
+  ]
+ },
+ "voice.borrachin.atacar2": {
+  "sounds": [
+   "rtscolony:voz/borrachin/atacar2"
+  ]
+ },
+ "voice.borrachin.quieto0": {
+  "sounds": [
+   "rtscolony:voz/borrachin/quieto0"
+  ]
+ },
+ "voice.borrachin.quieto1": {
+  "sounds": [
+   "rtscolony:voz/borrachin/quieto1"
+  ]
+ },
+ "voice.borrachin.harto0": {
+  "sounds": [
+   "rtscolony:voz/borrachin/harto0"
+  ]
+ },
+ "voice.borrachin.harto1": {
+  "sounds": [
+   "rtscolony:voz/borrachin/harto1"
+  ]
+ },
+ "voice.caballero.listo0": {
+  "sounds": [
+   "rtscolony:voz/caballero/listo0"
+  ]
+ },
+ "voice.caballero.elegir0": {
+  "sounds": [
+   "rtscolony:voz/caballero/elegir0"
+  ]
+ },
+ "voice.caballero.elegir1": {
+  "sounds": [
+   "rtscolony:voz/caballero/elegir1"
+  ]
+ },
+ "voice.caballero.elegir2": {
+  "sounds": [
+   "rtscolony:voz/caballero/elegir2"
+  ]
+ },
+ "voice.caballero.mover0": {
+  "sounds": [
+   "rtscolony:voz/caballero/mover0"
+  ]
+ },
+ "voice.caballero.mover1": {
+  "sounds": [
+   "rtscolony:voz/caballero/mover1"
+  ]
+ },
+ "voice.caballero.mover2": {
+  "sounds": [
+   "rtscolony:voz/caballero/mover2"
+  ]
+ },
+ "voice.caballero.atacar0": {
+  "sounds": [
+   "rtscolony:voz/caballero/atacar0"
+  ]
+ },
+ "voice.caballero.atacar1": {
+  "sounds": [
+   "rtscolony:voz/caballero/atacar1"
+  ]
+ },
+ "voice.caballero.atacar2": {
+  "sounds": [
+   "rtscolony:voz/caballero/atacar2"
+  ]
+ },
+ "voice.caballero.quieto0": {
+  "sounds": [
+   "rtscolony:voz/caballero/quieto0"
+  ]
+ },
+ "voice.caballero.quieto1": {
+  "sounds": [
+   "rtscolony:voz/caballero/quieto1"
+  ]
+ },
+ "voice.caballero.harto0": {
+  "sounds": [
+   "rtscolony:voz/caballero/harto0"
+  ]
+ },
+ "voice.caballero.harto1": {
+  "sounds": [
+   "rtscolony:voz/caballero/harto1"
+  ]
+ },
+ "voice.bruto.listo0": {
+  "sounds": [
+   "rtscolony:voz/bruto/listo0"
+  ]
+ },
+ "voice.bruto.elegir0": {
+  "sounds": [
+   "rtscolony:voz/bruto/elegir0"
+  ]
+ },
+ "voice.bruto.elegir1": {
+  "sounds": [
+   "rtscolony:voz/bruto/elegir1"
+  ]
+ },
+ "voice.bruto.elegir2": {
+  "sounds": [
+   "rtscolony:voz/bruto/elegir2"
+  ]
+ },
+ "voice.bruto.mover0": {
+  "sounds": [
+   "rtscolony:voz/bruto/mover0"
+  ]
+ },
+ "voice.bruto.mover1": {
+  "sounds": [
+   "rtscolony:voz/bruto/mover1"
+  ]
+ },
+ "voice.bruto.mover2": {
+  "sounds": [
+   "rtscolony:voz/bruto/mover2"
+  ]
+ },
+ "voice.bruto.atacar0": {
+  "sounds": [
+   "rtscolony:voz/bruto/atacar0"
+  ]
+ },
+ "voice.bruto.atacar1": {
+  "sounds": [
+   "rtscolony:voz/bruto/atacar1"
+  ]
+ },
+ "voice.bruto.atacar2": {
+  "sounds": [
+   "rtscolony:voz/bruto/atacar2"
+  ]
+ },
+ "voice.bruto.quieto0": {
+  "sounds": [
+   "rtscolony:voz/bruto/quieto0"
+  ]
+ },
+ "voice.bruto.quieto1": {
+  "sounds": [
+   "rtscolony:voz/bruto/quieto1"
+  ]
+ },
+ "voice.bruto.harto0": {
+  "sounds": [
+   "rtscolony:voz/bruto/harto0"
+  ]
+ },
+ "voice.bruto.harto1": {
+  "sounds": [
+   "rtscolony:voz/bruto/harto1"
+  ]
+ },
+ "voice.doctora.listo0": {
+  "sounds": [
+   "rtscolony:voz/doctora/listo0"
+  ]
+ },
+ "voice.doctora.elegir0": {
+  "sounds": [
+   "rtscolony:voz/doctora/elegir0"
+  ]
+ },
+ "voice.doctora.elegir1": {
+  "sounds": [
+   "rtscolony:voz/doctora/elegir1"
+  ]
+ },
+ "voice.doctora.elegir2": {
+  "sounds": [
+   "rtscolony:voz/doctora/elegir2"
+  ]
+ },
+ "voice.doctora.mover0": {
+  "sounds": [
+   "rtscolony:voz/doctora/mover0"
+  ]
+ },
+ "voice.doctora.mover1": {
+  "sounds": [
+   "rtscolony:voz/doctora/mover1"
+  ]
+ },
+ "voice.doctora.mover2": {
+  "sounds": [
+   "rtscolony:voz/doctora/mover2"
+  ]
+ },
+ "voice.doctora.atacar0": {
+  "sounds": [
+   "rtscolony:voz/doctora/atacar0"
+  ]
+ },
+ "voice.doctora.atacar1": {
+  "sounds": [
+   "rtscolony:voz/doctora/atacar1"
+  ]
+ },
+ "voice.doctora.atacar2": {
+  "sounds": [
+   "rtscolony:voz/doctora/atacar2"
+  ]
+ },
+ "voice.doctora.quieto0": {
+  "sounds": [
+   "rtscolony:voz/doctora/quieto0"
+  ]
+ },
+ "voice.doctora.quieto1": {
+  "sounds": [
+   "rtscolony:voz/doctora/quieto1"
+  ]
+ },
+ "voice.doctora.harto0": {
+  "sounds": [
+   "rtscolony:voz/doctora/harto0"
+  ]
+ },
+ "voice.doctora.harto1": {
+  "sounds": [
+   "rtscolony:voz/doctora/harto1"
+  ]
+ },
+ "voice.cientifico.listo0": {
+  "sounds": [
+   "rtscolony:voz/cientifico/listo0"
+  ]
+ },
+ "voice.cientifico.elegir0": {
+  "sounds": [
+   "rtscolony:voz/cientifico/elegir0"
+  ]
+ },
+ "voice.cientifico.elegir1": {
+  "sounds": [
+   "rtscolony:voz/cientifico/elegir1"
+  ]
+ },
+ "voice.cientifico.elegir2": {
+  "sounds": [
+   "rtscolony:voz/cientifico/elegir2"
+  ]
+ },
+ "voice.cientifico.mover0": {
+  "sounds": [
+   "rtscolony:voz/cientifico/mover0"
+  ]
+ },
+ "voice.cientifico.mover1": {
+  "sounds": [
+   "rtscolony:voz/cientifico/mover1"
+  ]
+ },
+ "voice.cientifico.mover2": {
+  "sounds": [
+   "rtscolony:voz/cientifico/mover2"
+  ]
+ },
+ "voice.cientifico.atacar0": {
+  "sounds": [
+   "rtscolony:voz/cientifico/atacar0"
+  ]
+ },
+ "voice.cientifico.atacar1": {
+  "sounds": [
+   "rtscolony:voz/cientifico/atacar1"
+  ]
+ },
+ "voice.cientifico.atacar2": {
+  "sounds": [
+   "rtscolony:voz/cientifico/atacar2"
+  ]
+ },
+ "voice.cientifico.quieto0": {
+  "sounds": [
+   "rtscolony:voz/cientifico/quieto0"
+  ]
+ },
+ "voice.cientifico.quieto1": {
+  "sounds": [
+   "rtscolony:voz/cientifico/quieto1"
+  ]
+ },
+ "voice.cientifico.harto0": {
+  "sounds": [
+   "rtscolony:voz/cientifico/harto0"
+  ]
+ },
+ "voice.cientifico.harto1": {
+  "sounds": [
+   "rtscolony:voz/cientifico/harto1"
+  ]
+ },
+ "voice.maquina.listo0": {
+  "sounds": [
+   "rtscolony:voz/maquina/listo0"
+  ]
+ },
+ "voice.maquina.elegir0": {
+  "sounds": [
+   "rtscolony:voz/maquina/elegir0"
+  ]
+ },
+ "voice.maquina.elegir1": {
+  "sounds": [
+   "rtscolony:voz/maquina/elegir1"
+  ]
+ },
+ "voice.maquina.elegir2": {
+  "sounds": [
+   "rtscolony:voz/maquina/elegir2"
+  ]
+ },
+ "voice.maquina.mover0": {
+  "sounds": [
+   "rtscolony:voz/maquina/mover0"
+  ]
+ },
+ "voice.maquina.mover1": {
+  "sounds": [
+   "rtscolony:voz/maquina/mover1"
+  ]
+ },
+ "voice.maquina.mover2": {
+  "sounds": [
+   "rtscolony:voz/maquina/mover2"
+  ]
+ },
+ "voice.maquina.atacar0": {
+  "sounds": [
+   "rtscolony:voz/maquina/atacar0"
+  ]
+ },
+ "voice.maquina.atacar1": {
+  "sounds": [
+   "rtscolony:voz/maquina/atacar1"
+  ]
+ },
+ "voice.maquina.atacar2": {
+  "sounds": [
+   "rtscolony:voz/maquina/atacar2"
+  ]
+ },
+ "voice.maquina.quieto0": {
+  "sounds": [
+   "rtscolony:voz/maquina/quieto0"
+  ]
+ },
+ "voice.maquina.quieto1": {
+  "sounds": [
+   "rtscolony:voz/maquina/quieto1"
+  ]
+ },
+ "voice.maquina.harto0": {
+  "sounds": [
+   "rtscolony:voz/maquina/harto0"
+  ]
+ },
+ "voice.maquina.harto1": {
+  "sounds": [
+   "rtscolony:voz/maquina/harto1"
+  ]
+ },
+ "voice.perro.listo0": {
+  "sounds": [
+   "rtscolony:voz/perro/listo0"
+  ]
+ },
+ "voice.perro.elegir0": {
+  "sounds": [
+   "rtscolony:voz/perro/elegir0"
+  ]
+ },
+ "voice.perro.elegir1": {
+  "sounds": [
+   "rtscolony:voz/perro/elegir1"
+  ]
+ },
+ "voice.perro.elegir2": {
+  "sounds": [
+   "rtscolony:voz/perro/elegir2"
+  ]
+ },
+ "voice.perro.mover0": {
+  "sounds": [
+   "rtscolony:voz/perro/mover0"
+  ]
+ },
+ "voice.perro.mover1": {
+  "sounds": [
+   "rtscolony:voz/perro/mover1"
+  ]
+ },
+ "voice.perro.mover2": {
+  "sounds": [
+   "rtscolony:voz/perro/mover2"
+  ]
+ },
+ "voice.perro.atacar0": {
+  "sounds": [
+   "rtscolony:voz/perro/atacar0"
+  ]
+ },
+ "voice.perro.atacar1": {
+  "sounds": [
+   "rtscolony:voz/perro/atacar1"
+  ]
+ },
+ "voice.perro.atacar2": {
+  "sounds": [
+   "rtscolony:voz/perro/atacar2"
+  ]
+ },
+ "voice.perro.quieto0": {
+  "sounds": [
+   "rtscolony:voz/perro/quieto0"
+  ]
+ },
+ "voice.perro.quieto1": {
+  "sounds": [
+   "rtscolony:voz/perro/quieto1"
+  ]
+ },
+ "voice.perro.harto0": {
+  "sounds": [
+   "rtscolony:voz/perro/harto0"
+  ]
+ },
+ "voice.perro.harto1": {
+  "sounds": [
+   "rtscolony:voz/perro/harto1"
+  ]
+ },
+ "music.imperio0": {
+  "sounds": [
+   {
+    "name": "rtscolony:music/imperio0",
+    "stream": true
+   }
+  ]
+ },
+ "music.imperio1": {
+  "sounds": [
+   {
+    "name": "rtscolony:music/imperio1",
+    "stream": true
+   }
+  ]
+ },
+ "music.imperio2": {
+  "sounds": [
+   {
+    "name": "rtscolony:music/imperio2",
+    "stream": true
+   }
+  ]
+ },
+ "music.imperio3": {
+  "sounds": [
+   {
+    "name": "rtscolony:music/imperio3",
+    "stream": true
+   }
+  ]
+ },
+ "select.mg_nest": {
+  "sounds": [
+   "rtscolony:select/ballista"
+  ]
+ },
+ "select.missile_silo": {
+  "sounds": [
+   "rtscolony:select/artillery_park"
+  ]
+ },
+ "select.airship_dock": {
+  "sounds": [
+   "rtscolony:select/helipad"
+  ]
+ },
+ "select.tesla_spire": {
+  "sounds": [
+   "rtscolony:select/default"
+  ]
+ },
+ "aviso.horda_1": {
+  "sounds": [
+   "rtscolony:voice/aviso_horda_1"
+  ]
+ },
+ "aviso.horda_2": {
+  "sounds": [
+   "rtscolony:voice/aviso_horda_2"
+  ]
+ },
+ "aviso.victoria_1": {
+  "sounds": [
+   "rtscolony:voice/aviso_victoria_1"
+  ]
+ },
+ "aviso.derrota_1": {
+  "sounds": [
+   "rtscolony:voice/aviso_derrota_1"
+  ]
+ }
+}

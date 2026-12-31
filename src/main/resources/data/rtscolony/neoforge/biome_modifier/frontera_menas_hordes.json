@@ -1,0 +1,23 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "hordes_overhaul"
+    }
+  ],
+  "type": "neoforge:add_features",
+  "biomes": [
+    "rtscolony:frontera_llano",
+    "rtscolony:frontera_bosque",
+    "rtscolony:frontera_espesura",
+    "rtscolony:frontera_orilla"
+  ],
+  "features": [
+    "hordes_overhaul:ore_column_coal",
+    "hordes_overhaul:ore_column_iron",
+    "hordes_overhaul:ore_column_copper",
+    "hordes_overhaul:ore_column_gold",
+    "hordes_overhaul:ore_column_diamond"
+  ],
+  "step": "underground_ores"
+}

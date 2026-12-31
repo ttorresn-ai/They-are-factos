@@ -1,0 +1,16 @@
+{
+  "block.rtscolony.muelle": "Cargo Dock",
+  "key.rtscolony.voz": "Talk to an NPC by voice",
+  "key.rtscolony.combate": "Toggle combat effects",
+  "key.rtscolony.ia": "Talk to the AI",
+  "key.rtscolony.open": "Abrir vista RTS",
+  "key.categories.rtscolony": "RTS Colony",
+  "entity.rtscolony.civil": "Civil",
+  "key.rtscolony.vida": "Toggle city life",
+  "key.rtscolony.control": "Leave controlled unit",
+  "generator.rtscolony.frontera": "Frontier (RTS Colony)",
+  "biome.rtscolony.frontera_llano": "Plains",
+  "biome.rtscolony.frontera_bosque": "Woods",
+  "biome.rtscolony.frontera_espesura": "Thicket",
+  "biome.rtscolony.frontera_orilla": "Shore"
+}

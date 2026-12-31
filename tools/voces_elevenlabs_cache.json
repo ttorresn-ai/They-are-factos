@@ -1,0 +1,30 @@
+{
+  "aviso_horda_1": {
+    "hash": "1ecde14099d9e5a10e2773e8b8772b057f3646fa82bff3675b04877719f7e39e",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/aviso_horda_1.ogg",
+    "caracteres": 103,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "aviso_horda_2": {
+    "hash": "ed4cdea0f4f90c4f8cd17a278f9ac20b04c8b7656c4c4a65b4eef13adf72e5fb",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/aviso_horda_2.ogg",
+    "caracteres": 96,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "aviso_victoria_1": {
+    "hash": "89d4c9f1a9f1131699912fb4cc891f61ef4626e97f52411f875878f49e547b53",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/aviso_victoria_1.ogg",
+    "caracteres": 76,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "aviso_derrota_1": {
+    "hash": "be193bb16d238d2bbf174c2ad8f8159707f2607918b2e8a28c07762ccdf4727d",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/aviso_derrota_1.ogg",
+    "caracteres": 78,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  }
+}

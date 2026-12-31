@@ -1,0 +1,19 @@
+# Build y Gradle
+.gradle/
+build/
+run/
+*.log
+
+# Secretos y configuración local
+.env
+.env.*
+config/
+**/rtscolony-ia.properties
+
+# Python
+__pycache__/
+*.pyc
+
+# Sistema
+Thumbs.db
+.DS_Store

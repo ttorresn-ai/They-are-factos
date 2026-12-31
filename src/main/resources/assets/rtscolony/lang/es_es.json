@@ -1,0 +1,16 @@
+{
+  "block.rtscolony.muelle": "Muelle de carga",
+  "key.rtscolony.voz": "Hablar por voz con un NPC",
+  "key.rtscolony.combate": "Encender/apagar efectos de combate",
+  "key.rtscolony.ia": "Hablar con la IA",
+  "key.rtscolony.open": "Abrir vista RTS",
+  "key.categories.rtscolony": "RTS Colony",
+  "entity.rtscolony.civil": "Civil",
+  "key.rtscolony.vida": "Encender/apagar la vida de la ciudad",
+  "key.rtscolony.control": "Salir de la unidad controlada",
+  "generator.rtscolony.frontera": "Frontera (RTS Colony)",
+  "biome.rtscolony.frontera_llano": "Llanura",
+  "biome.rtscolony.frontera_bosque": "Bosque",
+  "biome.rtscolony.frontera_espesura": "Espesura",
+  "biome.rtscolony.frontera_orilla": "Orilla"
+}

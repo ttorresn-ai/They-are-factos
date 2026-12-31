@@ -1,0 +1,22 @@
+[
+  {
+    "id": "aviso_horda_1",
+    "texto": "¡Atención, colonia! Horda infectada acercándose por el sector norte. ¡Todas las unidades a sus puestos!",
+    "voz": "Charon"
+  },
+  {
+    "id": "aviso_horda_2",
+    "texto": "¡No es un simulacro! Movimiento masivo de infectados a las puertas. Refuercen la línea de fuego.",
+    "voz": "Orus"
+  },
+  {
+    "id": "aviso_victoria_1",
+    "texto": "Sector despejado. La colonia resiste un día más gracias a ustedes, soldados.",
+    "voz": "Charon"
+  },
+  {
+    "id": "aviso_derrota_1",
+    "texto": "Han perforado el perímetro. Replegarse al ayuntamiento. ¡No todo está perdido!",
+    "voz": "Kore"
+  }
+]

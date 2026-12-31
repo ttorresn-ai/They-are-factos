@@ -1,0 +1,50 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.78'
+}
+
+group = 'com.ejemplo.rtscolony'
+version = '0.1.0'
+base { archivesName = 'rtscolony' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = '21.1.233' // TACZ 1.2.0 se compila con esta; Hordes pide 21.1.230+
+    runs {
+        client { client() }
+        server { server() }
+    }
+    mods {
+        rtscolony { sourceSet sourceSets.main }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://cursemaven.com' }
+    maven { url = 'https://maven.maxhenkel.de/repository/public' } // API de Simple Voice Chat
+}
+
+dependencies {
+    compileOnly 'curse.maven:timeless-and-classics-zero-1028108:9454361' // TACZ
+    compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
+    // Solo para compilar la conexión; en el juego el .jar va en la carpeta mods.
+    compileOnly files('libs/hordes_overhaul-1.34.0.jar')
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.google.code.gson:gson:2.11.0'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat 'short'
+    }
+}
