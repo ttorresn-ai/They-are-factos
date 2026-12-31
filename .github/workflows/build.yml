@@ -2,7 +2,7 @@ name: Build RTS Colony
 
 on:
   push:
-    branches: [main, 'build/**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
