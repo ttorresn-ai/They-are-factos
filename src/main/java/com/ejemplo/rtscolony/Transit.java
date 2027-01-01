@@ -210,6 +210,54 @@ final class Transit {
         return "Vía demolida";
     }
 
+    /** Caída de la ciudad: destruye un tramo de vía (con su tren y estación) o de túnel. False si no queda nada. */
+    boolean collapseNext(ServerLevel level, Ground g) {
+        if (!rails.isEmpty()) {
+            Cell c = rails.keySet().iterator().next();
+            BlockPos from = g.corner(c.x(), c.z());
+            level.getChunkAt(from);
+            level.getChunkAt(from.offset(CELL - 1, 0, CELL - 1));
+            if (mountains.remove(c)) {
+                rails.remove(c);
+                wreck(level, from, 1, 9);
+            } else {
+                while (rails.containsKey(c)) demolish(level, g, c); // tren, estación y vía
+            }
+            return true;
+        }
+        if (!tunnels.isEmpty()) {
+            Cell c = tunnels.keySet().iterator().next();
+            BlockPos from = g.corner(c.x(), c.z());
+            level.getChunkAt(from);
+            level.getChunkAt(from.offset(CELL - 1, 0, CELL - 1));
+            if (tunnels.remove(c).startsWith("ramp")) wreck(level, from, 1, 9);
+            // Se rellena el subterráneo.
+            for (BlockPos p : BlockPos.betweenClosed(from.below(DEPTH), from.offset(CELL - 1, -1, CELL - 1))) {
+                if (level.getBlockState(p).isAir()) level.setBlock(p, Blocks.COBBLESTONE.defaultBlockState(), FLAGS);
+            }
+            for (BlockPos p : BlockPos.betweenClosed(from, from.offset(CELL - 1, 0, CELL - 1))) {
+                if (level.getBlockState(p).isAir()) level.setBlock(p, Blocks.GRAVEL.defaultBlockState(), FLAGS);
+            }
+            Blast.explode(level, from.offset(7, 1, 7), Blocks.COBBLESTONE.defaultBlockState());
+            return true;
+        }
+        stations.clear();
+        trains.clear();
+        mountains.clear();
+        depots.clear();
+        orders.clear();
+        return false;
+    }
+
+    private static void wreck(ServerLevel level, BlockPos from, int low, int high) {
+        for (int y = high; y >= low; y--) {
+            for (int x = 0; x < CELL; x++) {
+                for (int z = 0; z < CELL; z++) Blast.remove(level, from.offset(x, y, z));
+            }
+        }
+        Blast.explode(level, from.offset(7, 1, 7), Blocks.STONE_BRICKS.defaultBlockState());
+    }
+
     private void repaintAround(ServerLevel level, Ground g, Cell c) {
         for (int i = -1; i < 4; i++) {
             Cell n = i < 0 ? c : new Cell(c.x() + STEP[i][0], c.z() + STEP[i][1]);

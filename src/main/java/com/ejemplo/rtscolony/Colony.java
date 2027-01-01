@@ -205,6 +205,7 @@ public class Colony extends SavedData {
     private int moralBajasSoldados, moralBajasCiviles, moralHordas; // impactos recientes, se guardan
     private boolean moralAvisoBajo, moralAvisoAlto; // avisos épicos ya dados en este tramo
     private BlockPos origin; // null hasta fundar la ciudad
+    private boolean falling; // cayó el Ayuntamiento: la ciudad se derrumba por partes
     private final List<Building> buildings = new ArrayList<>();
     private final Map<Cell, Boolean> roads = new HashMap<>(); // valor: tiene paso peatonal
     private final List<UUID> civils = new ArrayList<>();
@@ -308,6 +309,7 @@ public class Colony extends SavedData {
             c.poles.put(new Cell(e.getInt("x"), e.getInt("z")), BuildingType.valueOf(e.getString("type")));
         }
         if (tag.contains("origin")) c.origin = BlockPos.of(tag.getLong("origin"));
+        c.falling = tag.getBoolean("falling");
         for (Tag t : tag.getList("buildings", Tag.TAG_COMPOUND)) {
             CompoundTag e = (CompoundTag) t;
             Building b = new Building(BuildingType.valueOf(e.getString("type")),
@@ -448,6 +450,7 @@ public class Colony extends SavedData {
         });
         tag.put("surveys", ground);
         if (origin != null) tag.putLong("origin", origin.asLong());
+        tag.putBoolean("falling", falling);
         ListTag list = new ListTag();
         for (Building b : buildings) {
             CompoundTag e = new CompoundTag();
@@ -616,6 +619,7 @@ public class Colony extends SavedData {
         if (type.isDesign() != (plan != null)) return "Elige un plano de la pestaña Planos";
         int woodCost = plan == null ? type.wood : plan.wood();
         int stoneCost = plan == null ? type.stone : plan.stone();
+        if (falling) return "Tu ciudad se está derrumbando: espera para fundar otra";
         if (origin == null && type != BuildingType.TOWN_HALL) return "Primero coloca el Ayuntamiento";
         // Si se demolió, se puede volver a levantar en cualquier lote libre de la cuadrícula.
         if (type == BuildingType.TOWN_HALL && buildings.stream().anyMatch(b -> b.type == BuildingType.TOWN_HALL)) {
@@ -1577,6 +1581,7 @@ public class Colony extends SavedData {
         for (var it = demolitions.iterator(); it.hasNext(); ) {
             Demolition job = it.next();
             BlockPos from = job.from;
+            if (falling) load(level, from, job.side); // el derrumbe no espera a que haya alguien cerca
             if (!level.isLoaded(from) || !level.isLoaded(from.offset(job.side - 1, 0, job.side - 1))) continue;
 
             int low = Math.max(1, job.layer - 2);
@@ -1617,6 +1622,82 @@ public class Colony extends SavedData {
         }
     }
 
+    // ---------- Caída de la ciudad ----------
+    private static void load(ServerLevel level, BlockPos from, int side) {
+        for (int x = from.getX() >> 4; x <= from.getX() + side - 1 >> 4; x++) {
+            for (int z = from.getZ() >> 4; z <= from.getZ() + side - 1 >> 4; z++) level.getChunk(x, z);
+        }
+    }
+
+    /** Destruye una sola cosa por llamada, para no trabar el juego: edificios, postes, vías, túneles y calles. */
+    private void fallStep(ServerLevel level) {
+        if (demolitions.size() >= 2) return; // espera a que terminen de caer los anteriores
+        if (!buildings.isEmpty()) {
+            Building b = buildings.stream().filter(x -> x.type == BuildingType.TOWN_HALL).findFirst()
+                    .orElse(buildings.get(buildings.size() - 1));
+            load(level, corner(b.cx, b.cz), b.type.size * CELL);
+            CombatFx.send(level, CombatFx.Kind.COLLAPSE, corner(b.cx, b.cz).offset(CELL / 2, 2, CELL / 2),
+                    Block.getId(Blocks.STONE_BRICKS.defaultBlockState()));
+            collapse(level, b);
+        } else if (!poles.isEmpty()) {
+            Cell cell = poles.keySet().iterator().next();
+            load(level, corner(cell.x(), cell.z()), CELL);
+            demolishPole(level, cell);
+        } else if (transit.collapseNext(level, ground)) {
+            setDirty();
+        } else if (!roads.isEmpty()) {
+            Cell cell = roads.keySet().iterator().next();
+            load(level, corner(cell.x() - 1, cell.z() - 1), CELL * 3); // también repinta las vecinas
+            demolishRoad(level, cell);
+        } else if (demolitions.isEmpty()) {
+            reset(level);
+        }
+    }
+
+    /** Todo cayó: se puede fundar otra ciudad. Las investigaciones y las tropas vivas se conservan. */
+    private void reset(ServerLevel level) {
+        for (UUID id : civils) {
+            var civil = level.getEntity(id);
+            if (civil != null) civil.discard();
+        }
+        civils.clear();
+        for (int i = 0; i < officials.length; i++) {
+            var official = officials[i] == null ? null : level.getEntity(officials[i]);
+            if (official != null) official.discard();
+            officials[i] = null;
+        }
+        clearings.clear();
+        recent.clear();
+        surveys.clear();
+        staffedNow.clear();
+        lastAlarm.clear();
+        garrison.queues.clear();
+        garrison.rally.clear();
+        origin = null;
+        falling = false;
+        population = 0;
+        energy = BASE_STORAGE;
+        // Reservas iniciales, para poder pagar el nuevo Ayuntamiento.
+        wood = 400;
+        stone = 600;
+        food = 100;
+        gold = iron = coal = copper = diamond = 0;
+        if (survivalStock != null) survivalStock = stock();
+        day = -1;
+        daysSurvived = 0;
+        cycleSeconds = 0;
+        nocheAnunciada = false;
+        unpaid = false;
+        deudaBanco = 0;
+        moral = Moral.NEUTRAL;
+        moralBajasSoldados = moralBajasCiviles = moralHordas = 0;
+        setDirty();
+        invalidateSync();
+        PacketDistributor.sendToAllPlayers(new Network.Tunnels(List.of()));
+        PacketDistributor.sendToAllPlayers(new Network.Cargo(List.of()));
+        log(level, "La ciudad quedó en ruinas: ya puedes fundar otra");
+    }
+
     private String repair(BlockPos clicked) {
         Building b = at(clicked);
         if (b == null) return "Haz clic sobre un edificio";
@@ -1647,7 +1728,7 @@ public class Colony extends SavedData {
     /** Punto de entrada para la horda. Devuelve false si no hay nada que dañar ahí. */
     public boolean damage(ServerLevel level, BlockPos pos, int amount) {
         Building b = at(pos);
-        if (b == null || b.type == BuildingType.RUNWAY || b.health <= 0 || amount <= 0) return false;
+        if (falling || b == null || b.type == BuildingType.RUNWAY || b.health <= 0 || amount <= 0) return false;
         if (b.type == BuildingType.BUNKER && b.usable()) {
             amount = Lategame.bunkerDamageTaken(amount, b.level); // T39: hormigón armado
         }
@@ -1673,6 +1754,7 @@ public class Colony extends SavedData {
                 CombatFx.send(level, CombatFx.Kind.COLLAPSE, at, Block.getId(Blocks.STONE_BRICKS.defaultBlockState()));
                 collapse(level, b);
                 if (townHallLost) {
+                    falling = true;
                     AvisosVoz.derrota(level);
                     log(level, "Derrota: el Ayuntamiento fue destruido");
                 }
@@ -1705,6 +1787,7 @@ public class Colony extends SavedData {
         }
         refresh(level, b);
         if (townHallLost) {
+            falling = true;
             AvisosVoz.derrota(level);
             log(level, b.infected && b.health > 0 ? "Derrota: el Ayuntamiento cayó infectado"
                     : "Derrota: el Ayuntamiento fue destruido");
@@ -2182,6 +2265,7 @@ public class Colony extends SavedData {
             build(level);
             clearStep(level);
         }
+        if (falling && timer % 10 == 0) fallStep(level);
         if (timer % 4 == 0) demolishStep(level);
         if (second) sendWorkers(level);
         if (timer % 100 == 0 && origin != null) appointOfficials(level);
@@ -2210,17 +2294,17 @@ public class Colony extends SavedData {
             }
         }
         // La población es un número; solo unos pocos civiles se ven, para ahorrar recursos.
-        if (timer % 100 == 0 && origin != null) {
+        if (timer % 100 == 0 && origin != null && !falling) {
             int room = Math.max(0, housing() - garrison.used()); // las tropas ocupan vivienda
             if (population > room) population = room;
             else if (population < room && !blackout()) population++;
             if (civils.size() < Math.min(population, Economy.MAX_VISIBLE_CIVILS)) spawnCivil(level);
             setDirty();
         }
-        if (second && origin != null) economyTick(level, online);
-        if (second && origin != null) trainTick(level);
-        if (second && origin != null) checkHitos(level);
-        if (second && origin != null) checkPrimeraNoche(level);
+        if (second && origin != null && !falling) economyTick(level, online);
+        if (second && origin != null && !falling) trainTick(level);
+        if (second && origin != null && !falling) checkHitos(level);
+        if (second && origin != null && !falling) checkPrimeraNoche(level);
         if (timer % 40 == 0) shoot(level);
         if (timer % 10 == 0 && origin != null) defenses.tick(level, emplacements(), this::pay);
         if (second && !online.isEmpty()) {
