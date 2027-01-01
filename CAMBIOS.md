@@ -1,3 +1,9 @@
+# Cambios: producción x18
+
+- Leñador, Cantera, Mina, Granja, Cazador y Pescador rinden 18 veces más (`Economy.PRODUCCION`).
+- Pocos árboles o rocas ya producen (antes, con menos de 30 troncos o 40 rocas, no salía nada).
+- La capacidad de almacén no cambió. **Pendiente de prueba en juego.**
+
 # Cambios: conductor, conducción y barreras contra la horda
 
 **Estado:** el mod completo no se ha compilado ni probado en el juego.

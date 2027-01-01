@@ -20,7 +20,7 @@ class EconomyTest {
                 terrain(Economy.Terrain.TREE, 30)));
         Economy.Report staffed = Economy.cycle(units, 4, new int[8], false);
         assertTrue(staffed.staffed()[0]);
-        assertEquals(1, staffed.output().get(0)[Economy.Resource.WOOD.ordinal()]); // 30 árboles / 30
+        assertEquals(18, staffed.output().get(0)[Economy.Resource.WOOD.ordinal()]); // 30 árboles / 30 x 18
         assertEquals(4, staffed.jobs());
         assertEquals(20, staffed.expenses());
 
@@ -99,8 +99,8 @@ class EconomyTest {
         List<Economy.Unit> units = List.of(new Economy.Unit(BuildingType.SAWMILL, 1,
                 terrain(Economy.Terrain.TREE, 60)));
         int[] stock = new int[8];
-        assertEquals(2, Economy.cycle(units, 4, stock, false).net()[Economy.Resource.WOOD.ordinal()]);
-        assertEquals(1, Economy.cycle(units, 4, stock, true).net()[Economy.Resource.WOOD.ordinal()]);
+        assertEquals(36, Economy.cycle(units, 4, stock, false).net()[Economy.Resource.WOOD.ordinal()]);
+        assertEquals(18, Economy.cycle(units, 4, stock, true).net()[Economy.Resource.WOOD.ordinal()]);
     }
 
     @Test
@@ -136,9 +136,17 @@ class EconomyTest {
         List<Economy.Unit> lvl2Mine = List.of(new Economy.Unit(BuildingType.MINE, 2, terrain));
         Economy.Report report = Economy.cycle(lvl2Mine, 6, new int[8], false);
         assertTrue(report.staffed()[0]);
-        assertEquals(2, report.output().get(0)[Economy.Resource.IRON.ordinal()]); // 1 base x 200 %
-        assertEquals(2, report.output().get(0)[Economy.Resource.COAL.ordinal()]);
+        assertEquals(36, report.output().get(0)[Economy.Resource.IRON.ordinal()]); // 18 base x 200 %
+        assertEquals(36, report.output().get(0)[Economy.Resource.COAL.ordinal()]);
         assertEquals(0, report.output().get(0)[Economy.Resource.DIAMOND.ordinal()]);
         assertEquals(120, report.expenses()); // mina nivel 2: 60 x 2
+    }
+
+    @Test
+    void fewTreesOrRocksAlreadyProduce() {
+        assertEquals(6, Economy.baseOutput(BuildingType.SAWMILL, terrain(Economy.Terrain.TREE, 10))
+                [Economy.Resource.WOOD.ordinal()]);
+        assertEquals(4, Economy.baseOutput(BuildingType.QUARRY, terrain(Economy.Terrain.ROCK, 10))
+                [Economy.Resource.STONE.ordinal()]);
     }
 }

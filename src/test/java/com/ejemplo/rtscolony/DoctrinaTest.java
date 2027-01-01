@@ -76,11 +76,11 @@ class DoctrinaTest {
         Economy.Report military = Economy.cycle(units, 4, new int[8], false, false, Doctrina.MILITAR);
         Economy.Report scientific = Economy.cycle(units, 4, new int[8], false, false, Doctrina.CIENTIFICA);
         int wood = Economy.Resource.WOOD.ordinal();
-        assertEquals(10, base.output().get(0)[wood]);
+        assertEquals(180, base.output().get(0)[wood]);
         assertEquals(base.output().get(0)[wood], none.output().get(0)[wood], "el valor por defecto no cambia nada");
-        assertEquals(11, industrial.output().get(0)[wood]);
-        assertEquals(10, military.output().get(0)[wood]);
-        assertEquals(10, scientific.output().get(0)[wood]);
+        assertEquals(198, industrial.output().get(0)[wood]);
+        assertEquals(180, military.output().get(0)[wood]);
+        assertEquals(180, scientific.output().get(0)[wood]);
         assertEquals(base.expenses(), industrial.expenses());
         assertEquals(base.income(), industrial.income());
         assertTrue(industrial.net()[wood] > base.net()[wood]);

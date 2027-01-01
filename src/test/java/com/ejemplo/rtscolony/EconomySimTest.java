@@ -69,15 +69,15 @@ class EconomySimTest {
     void producerPaybackMatchesCycleMath() {
         EconomySim.Payback sawmill = EconomySim.producerPayback(BuildingType.SAWMILL, 1);
         assertEquals(70, sawmill.costValue());
-        assertEquals(40, sawmill.dailyOutput()[WOOD]); // 2 madera/ciclo x 20 ciclos
-        assertEquals(20, sawmill.dailyNetValue()); // menos 20 de mantenimiento
-        assertEquals(70.0 / 20.0, sawmill.days(), 1e-9);
+        assertEquals(720, sawmill.dailyOutput()[WOOD]); // 36 madera/ciclo x 20 ciclos
+        assertEquals(700, sawmill.dailyNetValue()); // menos 20 de mantenimiento
+        assertEquals(70.0 / 700.0, sawmill.days(), 1e-9);
 
         EconomySim.Payback quarry = EconomySim.producerPayback(BuildingType.QUARRY, 1);
         assertEquals(60, quarry.costValue());
-        assertEquals(40, quarry.dailyOutput()[STONE]); // (80/40) x 20
-        assertEquals(20, quarry.dailyNetValue());
-        assertEquals(60.0 / 20.0, quarry.days(), 1e-9);
+        assertEquals(720, quarry.dailyOutput()[STONE]); // (80 x 18 / 40) x 20
+        assertEquals(700, quarry.dailyNetValue());
+        assertEquals(60.0 / 700.0, quarry.days(), 1e-9);
 
         // La producción del simulador coincide con un ciclo real de Economy.
         Economy.Report report = Economy.cycle(List.of(new Economy.Unit(BuildingType.SAWMILL, 1,
@@ -87,15 +87,14 @@ class EconomySimTest {
     }
 
     @Test
-    void allProducersPayBackBetweenThreeAndFifteenDays() {
+    void allProducersPayBackWithinOneDay() {
         for (BuildingType type : BuildingType.values()) {
             if (!Economy.isProducer(type)) continue;
             for (int level = 1; level <= BuildingType.MAX_LEVEL; level++) {
                 EconomySim.Payback p = EconomySim.producerPayback(type, level);
                 String id = type + " nivel " + level;
                 assertTrue(p.dailyNetValue() > 0, id + " no genera valor neto");
-                assertTrue(p.days() >= 3.0, id + " se paga en " + p.days() + " días (< 3)");
-                assertTrue(p.days() <= 15.0, id + " tarda " + p.days() + " días (> 15)");
+                assertTrue(p.days() <= 1.0, id + " tarda " + p.days() + " días (> 1)");
             }
         }
     }

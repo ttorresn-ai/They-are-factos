@@ -75,8 +75,8 @@ class DecretoTest {
         Economy.Report rationed = Economy.cycle(units, 4, new int[8], false, false,
                 Doctrina.NINGUNA, Dificultad.NORMAL, Moral.NEUTRAL, Decreto.RACIONES);
         int wood = Economy.Resource.WOOD.ordinal();
-        assertEquals(10, base.output().get(0)[wood]);
-        assertEquals(11, rationed.output().get(0)[wood]);
+        assertEquals(180, base.output().get(0)[wood]);
+        assertEquals(194, rationed.output().get(0)[wood]);
         assertEquals(base.income(), rationed.income());
         assertEquals(base.expenses(), rationed.expenses());
     }
@@ -109,6 +109,6 @@ class DecretoTest {
                 List.of(new Economy.Unit(BuildingType.MINE, 1, terrain(Economy.Terrain.IRON, 360))),
                 6, new int[8], false, false, Doctrina.NINGUNA, Dificultad.NORMAL, Moral.NEUTRAL,
                 Decreto.SERVICIO_CIVICO);
-        assertEquals(29, servicio.output().get(0)[Economy.Resource.IRON.ordinal()]);
+        assertEquals(513, servicio.output().get(0)[Economy.Resource.IRON.ordinal()]);
     }
 }

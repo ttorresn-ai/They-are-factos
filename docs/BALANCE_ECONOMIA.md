@@ -1,5 +1,8 @@
 # Simulador de economía — hipótesis, resultados (T7) y ajustes (T12)
 
+> **2027-01-01:** a petición del autor, los seis productores rinden ahora 18 veces más
+> (`Economy.PRODUCCION`). Las cifras de producción y retorno de este informe son anteriores a ese cambio.
+
 Herramienta: `src/main/java/com/ejemplo/rtscolony/EconomySim.java` (Java puro; usa solo `Economy`,
 `BuildingType` y `UnitKind.upkeep`). Pruebas: `src/test/java/com/ejemplo/rtscolony/EconomySimTest.java`.
 La primera parte recoge las mediciones de T7; la sección final **Aplicación de T12** documenta los cambios

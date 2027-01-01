@@ -8,6 +8,8 @@ public final class Economy {
     private Economy() {}
 
     public static final int CYCLE_SECONDS = 30;
+    /** Multiplicador de lo que rinden todos los productores. */
+    public static final int PRODUCCION = 18;
     public static final int BASE_CAP = 1000, DEPOSIT_CAP = 1000, MAX_VISIBLE_CIVILS = 24;
 
     public enum Resource {
@@ -185,12 +187,11 @@ public final class Economy {
     /** Producción base por ciclo (sin nivel ni mejoras) según el terreno explotado. */
     public static int[] baseOutput(BuildingType t, int[] terrain) {
         int[] out = new int[Resource.values().length];
-        // Rendimientos por ciclo de 30 s ajustados con el informe de economía (T7, H1): con costes de
-        // decenas de recursos y 20 ciclos al día, cada productor debe rendir unas decenas de unidades
-        // diarias para recuperar su inversión en 3–15 días, no cientos.
+        // Rendimientos por ciclo de 30 s: los del informe T7 multiplicados por PRODUCCION. Se multiplica
+        // antes de dividir para que unos pocos árboles o rocas ya rindan algo.
         switch (t) {
-            case SAWMILL -> put(out, Resource.WOOD, Math.min(10, of(terrain, Terrain.TREE) / 30));
-            case QUARRY -> put(out, Resource.STONE, Math.min(10, of(terrain, Terrain.ROCK) / 40));
+            case SAWMILL -> put(out, Resource.WOOD, scaled(of(terrain, Terrain.TREE), 30, 10));
+            case QUARRY -> put(out, Resource.STONE, scaled(of(terrain, Terrain.ROCK), 40, 10));
             case MINE -> {
                 put(out, Resource.IRON, ore(terrain, Terrain.IRON, 12));
                 put(out, Resource.COAL, ore(terrain, Terrain.COAL, 12));
@@ -198,9 +199,11 @@ public final class Economy {
                 put(out, Resource.GOLD, ore(terrain, Terrain.GOLD, 16));
                 put(out, Resource.DIAMOND, ore(terrain, Terrain.DIAMOND, 10));
             }
-            case FARM -> put(out, Resource.FOOD, Math.min(10, 1 + of(terrain, Terrain.FERTILE) / 150));
-            case HUNTER -> put(out, Resource.FOOD, Math.min(10, of(terrain, Terrain.TREE) / 60));
-            case FISHERY -> put(out, Resource.FOOD, Math.min(10, of(terrain, Terrain.WATER) / 60));
+            // La granja conserva su mínimo de 1 (por PRODUCCION) aunque no haya tierra fértil.
+            case FARM -> put(out, Resource.FOOD,
+                    Math.min(10 * PRODUCCION, PRODUCCION + scaled(of(terrain, Terrain.FERTILE), 150, 10)));
+            case HUNTER -> put(out, Resource.FOOD, scaled(of(terrain, Terrain.TREE), 60, 10));
+            case FISHERY -> put(out, Resource.FOOD, scaled(of(terrain, Terrain.WATER), 60, 10));
             default -> {}
         }
         return out;
@@ -214,9 +217,14 @@ public final class Economy {
         return terrain[t.ordinal()];
     }
 
-    /** Rendimiento de una mena según su abundancia; las vetas pobres pueden no rendir hasta el siguiente ciclo. */
+    /** Rendimiento de una mena según su abundancia. */
     private static int ore(int[] terrain, Terrain t, int divisor) {
-        return Math.min(30, of(terrain, t) / divisor);
+        return scaled(of(terrain, t), divisor, 30);
+    }
+
+    /** amount / divisor, con tope cap, todo multiplicado por {@link #PRODUCCION}. */
+    private static int scaled(int amount, int divisor, int cap) {
+        return Math.min(cap * PRODUCCION, amount * PRODUCCION / divisor);
     }
 
     /** Edificio terminado y sano; terrain solo importa en los productores. */
