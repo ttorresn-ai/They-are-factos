@@ -167,8 +167,8 @@ public final class FronteraHorde {
         return NOISE_LIMIT.get();
     }
 
-    static int maxMarchers() {
-        return MAX_MARCHERS.get();
+    static int maxMarchers(ServerLevel level) {
+        return Colony.get(level).difficulty().hordeSize(MAX_MARCHERS.get());
     }
 
     static void register() {

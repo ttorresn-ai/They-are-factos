@@ -8,6 +8,8 @@
   "entity.rtscolony.civil": "Civil",
   "key.rtscolony.vida": "Encender/apagar la vida de la ciudad",
   "key.rtscolony.control": "Salir de la unidad controlada",
+  "key.rtscolony.ayuda": "Abrir/cerrar la ayuda y primeros pasos",
+  "key.rtscolony.misiones": "Abrir/cerrar Misiones y Modo Historia",
   "generator.rtscolony.frontera": "Frontera (RTS Colony)",
   "biome.rtscolony.frontera_llano": "Llanura",
   "biome.rtscolony.frontera_bosque": "Bosque",

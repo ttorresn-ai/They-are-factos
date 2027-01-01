@@ -11,6 +11,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.ItemStack;
@@ -64,6 +65,8 @@ public class CivilEntity extends PathfinderMob {
     private int gestureStart;               // cliente
     private Player listener; // con quién está conversando
     private int listenTicks;
+    private String ultimaFrase; // evita repetir la frase anterior al saludar
+    private int charlaEspera;   // enfriamiento del saludo por clic derecho
 
     private static final int INCUBATION = 2400; // 2 minutos
     private int incubation; // ticks que faltan para transformarse; 0 = sano
@@ -100,7 +103,7 @@ public class CivilEntity extends PathfinderMob {
     private void incubate(ServerLevel server) {
         Colony colony = Colony.get(server.getServer().overworld());
         BlockPos here = blockPosition();
-        if (colony.nearest(BuildingType.HOSPITAL, here, 18) != null) {
+        if (colony.hospitalRecoveryLevel(here, 18) > 0) {
             incubation = 0;
             applyName(null);
             return;
@@ -110,7 +113,9 @@ public class CivilEntity extends PathfinderMob {
         if (goal == null) goal = colony.nearest(BuildingType.SHELTER, here, 96);
         if (goal != null) getNavigation().moveTo(goal.getX() + 0.5, goal.getY(), goal.getZ() + 0.5, 0.8);
         if (isolated && goal != null && colony.nearest(BuildingType.HOSPITAL, here, 96) == null) return;
-        incubation -= 20;
+        // Un Hospital con obreros y luz acelera la recuperación de los heridos dentro de su radio (T37).
+        int hospital = colony.hospitalRecoveryLevel(here, Civicos.HOSPITAL_CIVIL_RADIUS);
+        incubation -= Civicos.civilCureTicksPerSecond(20, hospital, hospital > 0, true);
         if (incubation > 0) return;
         incubation = 0;
         if (colony.removeCivil(getUUID())) colony.lost();
@@ -199,6 +204,23 @@ public class CivilEntity extends PathfinderMob {
         listenTicks = ticks;
     }
 
+    /** Frase de sabor en español, distinta de la que dijo la última vez. */
+    public String frase() {
+        CivilCharla.Frase elegida = CivilCharla.elegir(random.nextInt(), ultimaFrase);
+        ultimaFrase = elegida.texto();
+        return ultimaFrase;
+    }
+
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (!level().isClientSide && hand == InteractionHand.MAIN_HAND && charlaEspera <= 0) {
+            player.displayClientMessage(Component.literal("§e" + profile().name() + ": §f" + frase()), false);
+            charlaEspera = 80;
+            return InteractionResult.SUCCESS;
+        }
+        return super.mobInteract(player, hand);
+    }
+
     private boolean listening() {
         return listenTicks > 0 && listener != null && listener.isAlive();
     }
@@ -245,6 +267,7 @@ public class CivilEntity extends PathfinderMob {
         updateSwingTime(); // sin esto el brazo no se anima
         super.aiStep();
         if (listenTicks > 0) listenTicks--;
+        if (charlaEspera > 0) charlaEspera--;
         if (!level().isClientSide && gestureTicks > 0 && --gestureTicks == 0) entityData.set(GESTURE, 0);
         // Los recién llegados y los de mundos antiguos reciben nombre y personalidad.
         if (!level().isClientSide && entityData.get(SEED) == 0) {

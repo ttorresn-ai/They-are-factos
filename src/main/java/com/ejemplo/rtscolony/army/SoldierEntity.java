@@ -2,6 +2,11 @@ package com.ejemplo.rtscolony.army;
 
 import com.ejemplo.rtscolony.CivilEntity;
 import com.ejemplo.rtscolony.Colony;
+import com.ejemplo.rtscolony.Moral;
+import com.ejemplo.rtscolony.Ordenes;
+import com.ejemplo.rtscolony.Research;
+import com.ejemplo.rtscolony.ResearchEffects;
+import com.ejemplo.rtscolony.RutaPatrulla;
 import com.ejemplo.rtscolony.UnitKind;
 import com.ejemplo.rtscolony.sbw.SwPilot;
 import com.ejemplo.rtscolony.sbw.SwVehicle;
@@ -13,6 +18,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.BlockGetter;
@@ -77,6 +84,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
 
     private int lastAimed = -1000;   // servidor
     private int silent;              // ticks en combate sin poder disparar
+    private static long lastReloadRadio = -1000; // una parte de recarga como mucho cada 10 s en todo el mundo
     private boolean reportedDry;
     private float aim, previousAim;  // cliente: 0 = en reposo, 1 = apuntando
     private float load, previousLoad; // cliente: postura de recarga
@@ -86,7 +94,9 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
     private UnitKind kind = UnitKind.MILITIA;
     private BlockPos home = BlockPos.ZERO;
     private Order order = Order.IDLE;
-    private Vec3 destination, post, patrolFrom;
+    private Vec3 destination, post;
+    private RutaPatrulla patrolRoute; // puntos de control en ida y vuelta (T35)
+    private boolean rearguard;        // retaguardia: mantiene el puesto atrincherado (T35)
     private UUID ignored;
     private int chasing, ignoreTicks;
     private int huntDot;    // zombi-punto elegido como blanco; 0 = ninguno
@@ -289,13 +299,12 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
                 && server.getEntity(forcedTarget) instanceof LivingEntity t && t.isAlive() ? t : null;
     }
 
-    /** Llegó al destino: la patrulla da la vuelta y lo demás pasa a la siguiente orden. */
+    /** Llegó al destino: la patrulla pasa al siguiente punto de control o vuelve, y lo demás encadena. */
     public void reached() {
         if (destination == null) return;
-        if (order == Order.PATROL && patrolFrom != null) {
-            Vec3 back = patrolFrom;
-            patrolFrom = destination;
-            destination = back;
+        if (order == Order.PATROL && patrolRoute != null && patrolRoute.puntos().size() > 1) {
+            patrolRoute = patrolRoute.avanzar();
+            destination = toVec(patrolRoute.actual());
             getNavigation().stop();
         } else {
             next();
@@ -354,7 +363,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         boarding = null;
         queued.clear();
         destination = null;
-        patrolFrom = null;
+        patrolRoute = null;
         forcedTarget = null;
         huntDot = 0;
         ignored = null;
@@ -376,7 +385,20 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         pace = value;
     }
 
+    public boolean rearguard() {
+        return rearguard;
+    }
+
+    void setRearguard(boolean value) {
+        rearguard = value;
+    }
+
     void orderMove(Vec3 to, boolean attack, boolean patrol, boolean queue) {
+        // Patrulla encadenada (Mayús): añade otro punto de control sin reiniciar la ruta.
+        if (patrol && queue && order == Order.PATROL && patrolRoute != null) {
+            patrolRoute = patrolRoute.conPunto(puntoDe(to));
+            return;
+        }
         if (queue && !patrol && busy() && order != Order.PATROL) {
             queued.add(new Waypoint(to, attack, null, 0));
             return;
@@ -385,8 +407,20 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         pace = 1;
         loose = !level().isLoaded(BlockPos.containing(to));
         order = patrol ? Order.PATROL : attack ? Order.ATTACK_MOVE : Order.MOVE;
-        if (patrol) patrolFrom = position();
-        destination = to;
+        if (patrol) {
+            patrolRoute = RutaPatrulla.crear(puntoDe(position()), java.util.List.of(puntoDe(to)));
+            destination = toVec(patrolRoute.actual());
+        } else {
+            destination = to;
+        }
+    }
+
+    private static RutaPatrulla.Punto puntoDe(Vec3 v) {
+        return new RutaPatrulla.Punto(v.x, v.y, v.z);
+    }
+
+    private static Vec3 toVec(RutaPatrulla.Punto p) {
+        return new Vec3(p.x(), p.y(), p.z());
     }
 
     void orderAttack(LivingEntity target, boolean queue) {
@@ -494,12 +528,19 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         return order == Order.HOLD;
     }
 
-    Vec3 patrolStart() {
-        return order == Order.PATROL ? patrolFrom : null;
+    RutaPatrulla patrolRoute() {
+        return order == Order.PATROL ? patrolRoute : null;
     }
 
-    void patrolStart(Vec3 from) {
-        patrolFrom = from;
+    /** Restaura una ruta de patrulla completa (al materializar una unidad virtual). */
+    void restorePatrol(RutaPatrulla route) {
+        if (route == null || route.puntos().isEmpty()) return;
+        clearOrders();
+        pace = 1;
+        order = Order.PATROL;
+        patrolRoute = route;
+        destination = toVec(route.actual());
+        loose = !level().isLoaded(BlockPos.containing(destination));
     }
 
     // ---------- Guarnición ----------
@@ -672,12 +713,13 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
     /** Daño por tiro cuando la bala de TACZ no puede llegar porque hay un edificio en medio. */
     private float piercingDamage() {
         return switch (kind) {
-            case SNIPER -> 45;
+            case SNIPER, CAZADOR -> 45;
             case GRENADIER -> 20;
             case SHOTGUN -> 18;
             case RIFLE -> 9;
             case ASSAULT -> 8;
             case GUNNER -> 7;
+            case CARABINERO -> 6;
             default -> 5;
         };
     }
@@ -694,6 +736,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
     private void next() {
         Waypoint w = queued.poll();
         chasing = 0;
+        patrolRoute = null;
         getNavigation().stop();
         if (w != null && w.dot() != 0) {
             order = Order.IDLE;
@@ -830,7 +873,14 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         entityData.set(AIMING, tickCount - lastAimed <= 10);
         if (!engaged) silent = 0;
         if (gun) {
-            entityData.set(RELOADING, TaczGun.ready(this, engaged, kind == UnitKind.SHOTGUN));
+            boolean wasReloading = entityData.get(RELOADING);
+            boolean reloading = TaczGun.ready(this, engaged, kind == UnitKind.SHOTGUN);
+            entityData.set(RELOADING, reloading);
+            if (reloading && !wasReloading && level.getGameTime() - lastReloadRadio >= 200) {
+                lastReloadRadio = level.getGameTime();
+                com.ejemplo.rtscolony.CombatFx.send(level, com.ejemplo.rtscolony.CombatFx.Kind.RECARGA,
+                        position().add(0, 1.2, 0));
+            }
             if (engaged && ++silent > JAMMED) { // trabada: se reinicia el arma
                 TaczGun.redraw(this);
                 silent = 0;
@@ -850,8 +900,9 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         }
 
         // Sin órdenes (ni marcha, ni patrulla, ni posición fija) la unidad se maniobra sola.
+        // La retaguardia en reposo se atrinchera en su puesto y no maniobra (T35).
         if (!support && posture != PASSIVE && order == Order.IDLE && forcedTarget == null && huntDot == 0 && queued.isEmpty()
-                && maneuver(level, engaged)) {
+                && !Ordenes.mantienePuesto(rearguard, true, false) && maneuver(level, engaged)) {
             return;
         }
 
@@ -888,7 +939,8 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
             chase(target);
         } else if (order == Order.HOLD) {
             getNavigation().stop();
-        } else if (target != null && kind.range < 5 && kind.attack != UnitKind.Attack.BUFF && worthChasing(target)) {
+        } else if (target != null && kind.range < 5 && kind.attack != UnitKind.Attack.BUFF
+                && Ordenes.puedePerseguir(rearguard, forcedTarget != null) && worthChasing(target)) {
             chase(target);
         } else if (order != Order.IDLE) {
             chasing = 0;
@@ -1280,7 +1332,9 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
     }
 
     private boolean hit(LivingEntity e, float amount) {
-        return e.hurt(damageSources().mobAttack(this), amount);
+        Colony colony = Colony.get(level().getServer().overworld());
+        float damage = ResearchEffects.powderDamage(amount, kind, colony.hasResearch(Research.IMPROVED_POWDER));
+        return e.hurt(damageSources().mobAttack(this), Moral.defensa(damage, colony.morale()));
     }
 
     private List<LivingEntity> around(ServerLevel level, Vec3 center, double radius) {
@@ -1292,7 +1346,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
     private void arrow(ServerLevel level, LivingEntity target) {
         Arrow arrow = new Arrow(level, this, new ItemStack(Items.ARROW), null);
         double speed = 2.5;
-        arrow.setBaseDamage(kind.damage / speed);
+        arrow.setBaseDamage(Moral.defensa(kind.damage, Colony.get(level.getServer().overworld()).morale()) / speed);
         arrow.pickup = AbstractArrow.Pickup.DISALLOWED;
         Vec3 d = target.getEyePosition().add(0, -0.3, 0).subtract(arrow.position());
         arrow.shoot(d.x, d.y + d.horizontalDistance() * 0.08, d.z, (float) speed, 1);
@@ -1366,11 +1420,25 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
             tag.putDouble("DestZ", destination.z);
         }
         putVec(tag, "Post", post);
-        putVec(tag, "Patrol", patrolFrom);
+        if (patrolRoute != null) {
+            putVec(tag, "Patrol", toVec(patrolRoute.origen())); // compatibilidad con versiones anteriores
+            ListTag list = new ListTag();
+            for (RutaPatrulla.Punto p : patrolRoute.puntos()) {
+                CompoundTag pt = new CompoundTag();
+                pt.putDouble("x", p.x());
+                pt.putDouble("y", p.y());
+                pt.putDouble("z", p.z());
+                list.add(pt);
+            }
+            tag.put("PatrolRoute", list);
+            tag.putInt("PatrolIndex", patrolRoute.indice());
+            tag.putInt("PatrolDir", patrolRoute.sentido());
+        }
         if (forcedTarget != null) tag.putUUID("Forced", forcedTarget);
         if (shelter != null) tag.putLong("Shelter", shelter.asLong());
         tag.putBoolean("Inside", inside);
         tag.putInt("Posture", posture);
+        tag.putBoolean("Rearguard", rearguard);
         tag.putBoolean("Loose", loose);
         putVec(tag, "Entry", entry);
     }
@@ -1389,11 +1457,24 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
             destination = new Vec3(tag.getDouble("DestX"), tag.getDouble("DestY"), tag.getDouble("DestZ"));
         }
         post = getVec(tag, "Post");
-        patrolFrom = getVec(tag, "Patrol");
+        Vec3 oldPatrol = getVec(tag, "Patrol");
+        ListTag routeTag = tag.getList("PatrolRoute", Tag.TAG_COMPOUND);
+        if (!routeTag.isEmpty()) {
+            java.util.List<RutaPatrulla.Punto> pts = new java.util.ArrayList<>();
+            for (int i = 0; i < routeTag.size(); i++) {
+                CompoundTag pt = routeTag.getCompound(i);
+                pts.add(new RutaPatrulla.Punto(pt.getDouble("x"), pt.getDouble("y"), pt.getDouble("z")));
+            }
+            patrolRoute = RutaPatrulla.desdeGuardado(pts, tag.getInt("PatrolIndex"), tag.getInt("PatrolDir"));
+            if (patrolRoute != null && order == Order.PATROL) destination = toVec(patrolRoute.actual());
+        } else if (oldPatrol != null && destination != null && order == Order.PATROL) {
+            patrolRoute = RutaPatrulla.crear(puntoDe(oldPatrol), java.util.List.of(puntoDe(destination)));
+        }
         if (tag.hasUUID("Forced")) forcedTarget = tag.getUUID("Forced");
         if (tag.contains("Shelter")) shelter = BlockPos.of(tag.getLong("Shelter"));
         inside = tag.getBoolean("Inside");
         if (tag.contains("Posture")) posture = tag.getInt("Posture");
+        rearguard = tag.getBoolean("Rearguard");
         loose = tag.getBoolean("Loose");
         entry = getVec(tag, "Entry");
         // En partidas anteriores HOLD significaba "en reposo".

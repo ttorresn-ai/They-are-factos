@@ -38,6 +38,12 @@ public enum UnitKind {
     MARSHAL("Alguacil", BuildingType.BARRACKS, Research.GUNPOWDER, 20, 15, 45, 22, 24, 8, 32, "tacz:glock_17", 600),
     ASSAULT("Asalto", BuildingType.RIFLE_RANGE, Research.RIFLES, 45, 45, 15, 28, 40, 2, 40, "tacz:m4a1", 1350),
     GUNNER("Ametrallador", BuildingType.RIFLE_RANGE, Research.PRECISION, 60, 100, 20, 34, 48, 2, 56, "tacz:m249", 2500),
+    // Nuevas al final para no romper los ordinales guardados de las tropas existentes.
+    // Carabinero: línea de fuego barata y resistente, dispara el M4A1 a ritmo pausado (cooldown 20).
+    CARABINERO("Carabinero", BuildingType.RIFLE_RANGE, Research.RIFLES, 30, 35, 15, 34, 40, 20, 36, "tacz:m4a1", 900),
+    // Cazador: tirador de distancia con AWP, más barato y con más cadencia que el Francotirador, pero de menor alcance.
+    CAZADOR("Cazador", BuildingType.SNIPER_POST, Research.PRECISION, 30, 58, 15, 20, 64, 26, 48, "tacz:ai_awp", 150),
+    // Conductor: maneja coches, carros y lanchas (B).
     DRIVER("Conductor", Attack.MELEE, BuildingType.GARAGE, Research.MOTORS, 20, 10, 15, 22, 3, 2, 20, 4);
 
     public enum Attack { MELEE, ARROW, GUN, GRENADE, FLAME, HEAL, TESLA, SLAM, BUFF, FROST, ACID, RAIL, REPAIR, BOMB }
@@ -59,8 +65,8 @@ public enum UnitKind {
         return switch (this) {
             case SHIELD, COLOSSUS -> TANK;
             case MILITIA, SPEARMAN, BERSERKER, HALBERDIER, DOG, BOMB_DOG, FLAMER, CRYO, WALKER -> MELEE_LINE;
-            case SHOTGUN, ASSAULT, MARSHAL, RIFLE, ACID, SENTRY, TESLA -> FIRE_LINE;
-            case ARCHER, CROSSBOW, SCOUT, RANGER, GRENADIER, GUNNER, GAUSS, DRONE -> RANGED;
+            case SHOTGUN, ASSAULT, MARSHAL, RIFLE, ACID, SENTRY, TESLA, CARABINERO -> FIRE_LINE;
+            case ARCHER, CROSSBOW, SCOUT, RANGER, GRENADIER, GUNNER, GAUSS, DRONE, CAZADOR -> RANGED;
             case MEDIC, ENGINEER, DRUMMER, SNIPER, ROCKET, MORTAR, DRIVER -> SUPPORT;
         };
     }

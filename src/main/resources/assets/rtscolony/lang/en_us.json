@@ -8,6 +8,8 @@
   "entity.rtscolony.civil": "Civil",
   "key.rtscolony.vida": "Toggle city life",
   "key.rtscolony.control": "Leave controlled unit",
+  "key.rtscolony.ayuda": "Open/close help and first steps",
+  "key.rtscolony.misiones": "Open/close Missions and Story Mode",
   "generator.rtscolony.frontera": "Frontier (RTS Colony)",
   "biome.rtscolony.frontera_llano": "Plains",
   "biome.rtscolony.frontera_bosque": "Woods",

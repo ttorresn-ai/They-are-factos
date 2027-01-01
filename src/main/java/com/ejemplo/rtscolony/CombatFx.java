@@ -20,7 +20,8 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 /** El servidor avisa de lo que pasa en combate; cada cliente lo dibuja (ver client/CombatRender). */
 public final class CombatFx {
     public enum Kind {
-        HIT_INFECTED, HIT_ALLY, DEATH_INFECTED, SHOT, BOLT, STRUCTURE_HIT, INFECTED, COLLAPSE, ORDER_MOVE, ORDER_ATTACK, EXPLOSION, MISSILE, BOMB, ARC
+        HIT_INFECTED, HIT_ALLY, DEATH_INFECTED, SHOT, BOLT, STRUCTURE_HIT, INFECTED, COLLAPSE, ORDER_MOVE, ORDER_ATTACK, EXPLOSION, MISSILE, BOMB, ARC,
+        BAJA_ALIADA, HORDA, VICTORIA, RECARGA // al final para conservar los ordinales anteriores
     }
 
     /** from: origen (o el punto); to: destino; data: estado de bloque para los escombros. */
@@ -104,8 +105,12 @@ public final class CombatFx {
     }
 
     static void died(LivingDeathEvent e) {
-        if (e.getEntity() instanceof Enemy && e.getEntity().level() instanceof ServerLevel level) {
+        if (!(e.getEntity().level() instanceof ServerLevel level)) return;
+        if (e.getEntity() instanceof Enemy) {
             send(level, Kind.DEATH_INFECTED, e.getEntity().position().add(0, 0.9, 0));
+        } else if (e.getEntity() instanceof com.ejemplo.rtscolony.army.SoldierEntity soldier) {
+            Vec3 at = soldier.position().add(0, 1.2, 0);
+            send(level, Kind.BAJA_ALIADA, at, at, soldier.kind().ordinal()); // data: tipo de tropa para la voz de baja
         }
     }
 }

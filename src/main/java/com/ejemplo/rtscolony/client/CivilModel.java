@@ -50,9 +50,15 @@ final class CivilModel extends HumanoidModel<CivilEntity> {
         if (pose != null) apply(pose);
         CivilProfile profile = civil.profile();
         List<String> worn = List.of(CivilParts.WORN[profile.trade().ordinal()]);
-        accessories.forEach((name, part) ->
-                part.visible = worn.contains(name)
-                        || profile.female() && (name.equals("melena") || name.equals("pecho")));
+        List<String> own = List.of(profile.female() ? CivilParts.FEMALE : CivilParts.MALE);
+        accessories.forEach((name, part) -> part.visible = own.contains(name)
+                || worn.contains(name) && !(profile.female() && name.equals("delantal")));
+        // El modelo se comparte entre civiles: la complexión se fija siempre, para ambos sexos.
+        float[] build = profile.female() ? CivilParts.FEMALE_BUILD : CivilParts.MALE_BUILD;
+        body.xScale = build[0];
+        body.zScale = build[1];
+        rightArm.xScale = leftArm.xScale = build[2];
+        rightArm.zScale = leftArm.zScale = build[3];
     }
 
     private void apply(Gesture.Pose p) {

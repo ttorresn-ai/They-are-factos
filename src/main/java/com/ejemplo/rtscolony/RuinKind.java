@@ -12,7 +12,9 @@ public enum RuinKind {
     FARM("Granja", 100, 20, 300, 20, 0, 0, 0, 0, "Farm", "Barn"),
     CIVIC("Edificio público", 80, 180, 20, 300, 30, 0, 30, 6, "Government", "Library", "Museum"),
     MILITARY("Búnker o castillo", 40, 200, 80, 120, 200, 100, 40, 8, "Bunker", "Castle"),
-    OTHER("Edificio", 80, 120, 40, 80, 40, 20, 20, 0);
+    OTHER("Edificio", 80, 120, 40, 80, 40, 20, 20, 0),
+    EMERGENCY("Parque de bomberos", 70, 180, 40, 180, 120, 60, 80, 2, "FireStation", "Fire"),
+    POLICE("Comisaría", 50, 200, 20, 260, 150, 20, 30, 4, "Police", "Comisaria");
 
     public final String label;
     private final int[] loot;
@@ -27,9 +29,15 @@ public enum RuinKind {
 
     /** Botín de un edificio infestado: más si es alto; hasta el triple si está lejos (danger 0 a 1). */
     public int[] loot(int height, float danger) {
+        return loot(height, danger, Dificultad.NORMAL);
+    }
+
+    /** Igual que {@link #loot(int, float)} aplicando el multiplicador de botín de la dificultad (T31). */
+    public int[] loot(int height, float danger, Dificultad dificultad) {
         int[] total = new int[loot.length];
         for (int i = 0; i < total.length; i++) total[i] = Math.round(loot[i] * (12 + height) / 12F * (1 + 2 * danger));
-        return total;
+        Dificultad difficulty = dificultad == null ? Dificultad.NORMAL : dificultad;
+        return difficulty.ruinLoot(total);
     }
 
     /** null si ese lote no es un edificio (parques, plazas, calles). */

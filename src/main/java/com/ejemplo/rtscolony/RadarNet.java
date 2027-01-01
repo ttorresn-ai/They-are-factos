@@ -12,7 +12,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class RadarNet {
     private RadarNet() {}
 
-    public static final int HORDE = 0, CIVILS = 1;
+    public static final int HORDE = 0, CIVILS = 1, SUMINISTROS = 2;
 
     /** name: clave de traducción, o texto tal cual si literal. */
     public record Part(String name, boolean literal, int amount) {}

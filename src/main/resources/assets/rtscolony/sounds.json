@@ -1165,7 +1165,7 @@
  },
  "select.tesla_spire": {
   "sounds": [
-   "rtscolony:select/default"
+   "rtscolony:select/tesla_spire"
   ]
  },
  "aviso.horda_1": {
@@ -1186,6 +1186,281 @@
  "aviso.derrota_1": {
   "sounds": [
    "rtscolony:voice/aviso_derrota_1"
+  ]
+ },
+ "select.planning": {
+  "sounds": [
+   "rtscolony:select/planning"
+  ]
+ },
+ "select.tesla_lab": {
+  "sounds": [
+   "rtscolony:select/tesla_lab"
+  ]
+ },
+ "select.titan_forge": {
+  "sounds": [
+   "rtscolony:select/titan_forge"
+  ]
+ },
+ "select.kennel": {
+  "sounds": [
+   "rtscolony:select/kennel"
+  ]
+ },
+ "select.workshop": {
+  "sounds": [
+   "rtscolony:select/workshop"
+  ]
+ },
+ "select.shelter": {
+  "sounds": [
+   "rtscolony:select/shelter"
+  ]
+ },
+ "select.radar": {
+  "sounds": [
+   "rtscolony:select/radar"
+  ]
+ },
+ "aviso.investigacion_1": {
+  "sounds": [
+   "rtscolony:voice/aviso_investigacion_1"
+  ]
+ },
+ "aviso.nido_1": {
+  "sounds": [
+   "rtscolony:voice/aviso_nido_1"
+  ]
+ },
+ "aviso.horda_contenida_1": {
+  "sounds": [
+   "rtscolony:voice/aviso_horda_contenida_1"
+  ]
+ },
+ "aviso.primera_noche_1": {
+  "sounds": [
+   "rtscolony:voice/aviso_primera_noche_1"
+  ]
+ },
+ "unidad.exploradora.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_exploradora_seleccion"
+  ]
+ },
+ "unidad.exploradora.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_exploradora_ataque"
+  ]
+ },
+ "unidad.exploradora.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_exploradora_retirada"
+  ]
+ },
+ "unidad.exploradora.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_exploradora_baja"
+  ]
+ },
+ "unidad.soldado.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_soldado_seleccion"
+  ]
+ },
+ "unidad.soldado.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_soldado_ataque"
+  ]
+ },
+ "unidad.soldado.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_soldado_retirada"
+  ]
+ },
+ "unidad.soldado.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_soldado_baja"
+  ]
+ },
+ "unidad.francotirador.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_francotirador_seleccion"
+  ]
+ },
+ "unidad.francotirador.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_francotirador_ataque"
+  ]
+ },
+ "unidad.francotirador.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_francotirador_retirada"
+  ]
+ },
+ "unidad.francotirador.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_francotirador_baja"
+  ]
+ },
+ "unidad.piromano.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_piromano_seleccion"
+  ]
+ },
+ "unidad.piromano.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_piromano_ataque"
+  ]
+ },
+ "unidad.piromano.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_piromano_retirada"
+  ]
+ },
+ "unidad.piromano.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_piromano_baja"
+  ]
+ },
+ "unidad.borrachin.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_borrachin_seleccion"
+  ]
+ },
+ "unidad.borrachin.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_borrachin_ataque"
+  ]
+ },
+ "unidad.borrachin.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_borrachin_retirada"
+  ]
+ },
+ "unidad.borrachin.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_borrachin_baja"
+  ]
+ },
+ "unidad.caballero.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_caballero_seleccion"
+  ]
+ },
+ "unidad.caballero.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_caballero_ataque"
+  ]
+ },
+ "unidad.caballero.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_caballero_retirada"
+  ]
+ },
+ "unidad.caballero.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_caballero_baja"
+  ]
+ },
+ "unidad.bruto.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_bruto_seleccion"
+  ]
+ },
+ "unidad.bruto.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_bruto_ataque"
+  ]
+ },
+ "unidad.bruto.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_bruto_retirada"
+  ]
+ },
+ "unidad.bruto.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_bruto_baja"
+  ]
+ },
+ "unidad.doctora.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_doctora_seleccion"
+  ]
+ },
+ "unidad.doctora.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_doctora_ataque"
+  ]
+ },
+ "unidad.doctora.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_doctora_retirada"
+  ]
+ },
+ "unidad.doctora.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_doctora_baja"
+  ]
+ },
+ "unidad.cientifico.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_cientifico_seleccion"
+  ]
+ },
+ "unidad.cientifico.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_cientifico_ataque"
+  ]
+ },
+ "unidad.cientifico.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_cientifico_retirada"
+  ]
+ },
+ "unidad.cientifico.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_cientifico_baja"
+  ]
+ },
+ "unidad.maquina.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_maquina_seleccion"
+  ]
+ },
+ "unidad.maquina.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_maquina_ataque"
+  ]
+ },
+ "unidad.maquina.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_maquina_retirada"
+  ]
+ },
+ "unidad.maquina.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_maquina_baja"
+  ]
+ },
+ "unidad.perro.seleccion": {
+  "sounds": [
+   "rtscolony:voice/unidad_perro_seleccion"
+  ]
+ },
+ "unidad.perro.ataque": {
+  "sounds": [
+   "rtscolony:voice/unidad_perro_ataque"
+  ]
+ },
+ "unidad.perro.retirada": {
+  "sounds": [
+   "rtscolony:voice/unidad_perro_retirada"
+  ]
+ },
+ "unidad.perro.baja": {
+  "sounds": [
+   "rtscolony:voice/unidad_perro_baja"
   ]
  }
 }

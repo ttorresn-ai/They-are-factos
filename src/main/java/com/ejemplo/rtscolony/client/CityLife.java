@@ -265,7 +265,10 @@ final class CityLife {
                 }
                 if (!night) sound(site, r, 140, 0.5F, "entity.parrot.ambient");
             }
-            case HOSPITAL -> { if (r.nextInt(12) == 0) add(level, ParticleTypes.HEART, inside(site, r, 2, roof), 0, 0.02, 0); }
+            case HOSPITAL -> {
+                if (r.nextInt(12) == 0) add(level, ParticleTypes.HEART, inside(site, r, 2, roof), 0, 0.02, 0);
+                sound(site, r, 120, 0.4F, "block.note_block.chime", "block.brewing_stand.brew");
+            }
             case SCHOOL -> {
                 if (!night && r.nextInt(6) == 0) add(level, ParticleTypes.NOTE, inside(site, r, 2, roof), r.nextDouble(), 0, 0);
                 if (!night) sound(site, r, 180, 0.7F, "entity.villager.celebrate", "block.note_block.flute");
@@ -275,7 +278,7 @@ final class CityLife {
                         inside(site, r, roof, roof + 3), jitter(r, 0.3), 0.1, jitter(r, 0.3));
                 sound(site, r, 160, 0.6F, "block.brewing_stand.brew", "block.beacon.ambient");
             }
-            case MARKET -> {
+            case MARKET, SHOP -> {
                 if (r.nextInt(10) == 0) add(level, ParticleTypes.HAPPY_VILLAGER, inside(site, r, 1, 3), 0, 0, 0);
                 sound(site, r, night ? 400 : 45, 0.8F, "entity.villager.ambient", "entity.villager.trade", "entity.villager.yes");
             }
@@ -304,6 +307,7 @@ final class CityLife {
                 if (type == BuildingType.RIFLE_RANGE) sound(site, r, 90, 0.5F, "entity.arrow.hit");
             }
             case POLICE -> { // sirena de luces
+                sound(site, r, 140, 0.5F, "block.note_block.bit", "block.iron_door.close");
                 Vec3 c = site.center(roof + 1);
                 if (ticks % 6 == 0) {
                     boolean red = ticks % 12 == 0;
@@ -327,6 +331,22 @@ final class CityLife {
                 if (r.nextInt(14) == 0) add(level, ParticleTypes.ELECTRIC_SPARK, site.center(roof), jitter(r, 1), 0, jitter(r, 1));
             }
             case MILL -> sound(site, r, 80, 0.5F, "block.wooden_trapdoor.close", "block.composter.fill");
+            case TOWN_HALL -> sound(site, r, 160, 0.5F, "item.book.page_turn", "entity.villager.work_librarian");
+            case DEPOSIT -> sound(site, r, 110, 0.6F, "block.barrel.open", "block.barrel.close");
+            case WATER -> sound(site, r, 60, 0.6F, "block.water.ambient", "item.bucket.fill");
+            case GAS -> sound(site, r, 120, 0.5F, "item.bucket.empty_lava", "block.iron_door.close");
+            case GREENHOUSE -> sound(site, r, 100, 0.6F, "item.bone_meal.use", "block.grass.place");
+            case FIRE -> sound(site, r, 150, 0.5F, "block.bell.use", "block.fire.extinguish");
+            case TOWER, SNIPER_POST -> sound(site, r, 180, 0.4F, "item.spyglass.use", "item.armor.equip_chain");
+            case BALLISTA, MG_NEST, AIR_DEFENSE -> sound(site, r, 140, 0.5F, "item.crossbow.loading_middle",
+                    "item.armor.equip_iron");
+            case HELIPAD, AIRPORT, AIRSHIP_DOCK -> sound(site, r, 120, 0.4F, "item.elytra.flying", "block.piston.contract");
+            case PLANNING, RADAR -> sound(site, r, 70, 0.4F, "block.note_block.bit", "block.note_block.hat");
+            case TESLA_LAB, TESLA_SPIRE -> sound(site, r, 60, 0.4F, "block.beacon.ambient", "block.respawn_anchor.charge");
+            case FOUNDRY, TITAN_FORGE, WORKSHOP -> sound(site, r, 40, 0.5F, "block.anvil.use", "block.blastfurnace.fire_crackle");
+            case KENNEL -> sound(site, r, 80, 0.6F, "entity.wolf.ambient", "entity.wolf.pant");
+            case SHELTER -> sound(site, r, 300, 0.4F, "block.wooden_door.close", "entity.villager.ambient");
+            case MISSILE_SILO -> sound(site, r, 160, 0.4F, "block.piston.extend", "block.note_block.didgeridoo");
             default -> { }
         }
     }

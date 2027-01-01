@@ -54,17 +54,32 @@ final class Defenses {
                 Vec3 at = nearest(level, from, 32 + 8 * lv);
                 if (at == null) return 0;
                 CombatFx.send(level, CombatFx.Kind.SHOT, from, at.add(0, 1, 0), -1);
-                damage(level, at, 1.8, 6 * lv);
+                damage(level, at, 1.8, powder(level, 6 * lv));
                 sound(level, p.top(), SoundEvents.FIREWORK_ROCKET_BLAST, 2, 0.8F);
                 return 10;
             }
             case MISSILE_SILO, CAR_MISSILE -> {
                 boolean silo = p.type() == BuildingType.MISSILE_SILO;
-                Vec3 at = cluster(level, from, silo ? 48 : 20, silo ? 250 + 75 * lv : 150, silo ? 6 : 4);
+                Vec3 at = null;
+                boolean guided = false;
+                if (silo) { // T39: el radar puede marcar un objetivo para el silo
+                    Radar.Target marked = Radar.get(level).target();
+                    Colony.RadarSite site = Colony.get(level.getServer().overworld()).radar();
+                    if (marked != null && site != null) {
+                        double fromRadar = Math.hypot(marked.x() - site.center().getX(),
+                                marked.z() - site.center().getZ());
+                        double fromSilo = Math.hypot(marked.x() - from.x, marked.z() - from.z);
+                        if (Lategame.radarCanGuideStrike(site.level(), fromRadar, fromSilo, lv)) {
+                            at = ground(level, marked.x() + 0.5, marked.z() + 0.5, from.y - 10);
+                            guided = true;
+                        }
+                    }
+                }
+                if (!guided) at = cluster(level, from, silo ? 48 : 20, silo ? 250 + 75 * lv : 150, silo ? 6 : 4);
                 if (at == null || !pay.test(ammo(silo ? 10 : 4, silo ? 10 : 4))) return 0;
                 int flight = 60;
                 CombatFx.send(level, CombatFx.Kind.MISSILE, from, at, flight);
-                strikes.add(new Strike(now + flight, at, silo ? 8 + lv : 5, silo ? 45 : 30));
+                strikes.add(new Strike(now + flight, at, silo ? 8 + lv : 5, powder(level, silo ? 45 : 30)));
                 sound(level, p.top(), SoundEvents.FIREWORK_ROCKET_LAUNCH, 4, 0.5F);
                 return silo ? 900 - 200 * (lv - 1) : 600;
             }
@@ -75,7 +90,7 @@ final class Defenses {
                     Vec3 hit = at.add((i - lv) * 4.0, 0, (i % 2) * 3.0);
                     int fall = 40 + i * 10;
                     CombatFx.send(level, CombatFx.Kind.BOMB, hit.add(0, 30, 0), hit, fall);
-                    strikes.add(new Strike(now + fall, hit, 5, 25));
+                    strikes.add(new Strike(now + fall, hit, 5, powder(level, 25)));
                 }
                 sound(level, p.top(), SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), 3, 0.5F);
                 return 600;
@@ -162,10 +177,17 @@ final class Defenses {
         return (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
     }
 
-    /** Daña solo a enemigos: no hay fuego amigo ni se rompen bloques. */
+    /** Daño de las armas de pólvora con el bono de Pólvora mejorada (la Aguja Tesla no lo recibe). */
+    private static float powder(ServerLevel level, float amount) {
+        return ResearchEffects.powderDefenseDamage(amount,
+                Colony.get(level.getServer().overworld()).hasResearch(Research.IMPROVED_POWDER));
+    }
+
+    /** Daña solo a enemigos: no hay fuego amigo ni se rompen bloques. La moral alta refuerza la defensa. */
     private static void damage(ServerLevel level, Vec3 at, double radius, float amount) {
-        for (Mob m : enemies(level, at, radius)) m.hurt(level.damageSources().generic(), amount);
-        FronteraDots.get(level).blast(level, at.x, at.z, radius, amount);
+        float boost = Moral.defensa(amount, Colony.get(level.getServer().overworld()).morale());
+        for (Mob m : enemies(level, at, radius)) m.hurt(level.damageSources().generic(), boost);
+        FronteraDots.get(level).blast(level, at.x, at.z, radius, boost);
     }
 
     private static void sound(ServerLevel level, BlockPos at, SoundEvent sound, float volume, float pitch) {

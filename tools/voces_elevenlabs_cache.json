@@ -26,5 +26,341 @@
     "caracteres": 78,
     "modelo": "eleven_flash_v2_5",
     "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "aviso_investigacion_1": {
+    "hash": "4795670628ba14b6e5031d500365d896b032bfdc13c10466f59cc6729fe32219",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/aviso_investigacion_1.ogg",
+    "caracteres": 115,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "aviso_nido_1": {
+    "hash": "68a99c102eb439f1a0a4467ef4e4607e31d50f2e8de2cf982242982ef5ef19fe",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/aviso_nido_1.ogg",
+    "caracteres": 93,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "aviso_horda_contenida_1": {
+    "hash": "106a7ef42de350fc0dec24ee28fc84dbab949307c329b0fcec496bfdbe2ee473",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/aviso_horda_contenida_1.ogg",
+    "caracteres": 100,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "aviso_primera_noche_1": {
+    "hash": "8c3f4abde5db64b750e674fd190077a9b572969018a8e398c1e229eb0fb26f2f",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/aviso_primera_noche_1.ogg",
+    "caracteres": 106,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "EXAVITQu4vr4xnSDxMaL"
+  },
+  "unidad_exploradora_seleccion": {
+    "hash": "deb7dbda12b8aba0bd587295f4533e1862b73ec708d06372effaa45d5c348a24",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_exploradora_seleccion.ogg",
+    "caracteres": 27,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "EXAVITQu4vr4xnSDxMaL"
+  },
+  "unidad_exploradora_ataque": {
+    "hash": "4e2a3d5e7693625341f3012ba6490cd3335e7dc65175d1fbd6d962c96df4ff1d",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_exploradora_ataque.ogg",
+    "caracteres": 33,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "EXAVITQu4vr4xnSDxMaL"
+  },
+  "unidad_exploradora_retirada": {
+    "hash": "cc5d621a538e5487edbb8b980e2ac4439125e5b0e6731b234df90423c813b2b1",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_exploradora_retirada.ogg",
+    "caracteres": 35,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "EXAVITQu4vr4xnSDxMaL"
+  },
+  "unidad_exploradora_baja": {
+    "hash": "a26f2b8f69f207dc3150ae09d7931bd7ba8419455eb837f52495b282576a48ff",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_exploradora_baja.ogg",
+    "caracteres": 41,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "EXAVITQu4vr4xnSDxMaL"
+  },
+  "unidad_soldado_seleccion": {
+    "hash": "f3e65a56e5fb44fc4fb4968cf2232a6ef1016087331bd9e82e8046723f990ce1",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_soldado_seleccion.ogg",
+    "caracteres": 38,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_soldado_ataque": {
+    "hash": "8e3c2a6ad5a607b5ad0bfffd1461e94498ad7aca8ac8ff6e6398cdac61d4a6c3",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_soldado_ataque.ogg",
+    "caracteres": 24,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_soldado_retirada": {
+    "hash": "ffcbfee0d7d87ae01516028db963bb4c951e0af4cd0006e0f5429318f19adc63",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_soldado_retirada.ogg",
+    "caracteres": 35,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_soldado_baja": {
+    "hash": "eba2ee466129223dfa310f4aac2825e59e7a59621aa00e8a8af1484fc6df2e1d",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_soldado_baja.ogg",
+    "caracteres": 34,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_francotirador_seleccion": {
+    "hash": "d353120bdf11239be9b1b2cd31fff7e657c9c6010a7b1d6fabdecb02fc2e43bf",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_francotirador_seleccion.ogg",
+    "caracteres": 31,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_francotirador_ataque": {
+    "hash": "7686acab629493f22be9d497a8ca072531149863220700534ccd311e0d2416e2",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_francotirador_ataque.ogg",
+    "caracteres": 30,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_francotirador_retirada": {
+    "hash": "714c1bb1858a72f4d72b3c4621026d3684310697227e0659265722350824b518",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_francotirador_retirada.ogg",
+    "caracteres": 35,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_francotirador_baja": {
+    "hash": "3ba43650f4ae17b2bd9284eacbf4b4ac7801afc534fa0005efd99e0edaaec1fd",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_francotirador_baja.ogg",
+    "caracteres": 32,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_piromano_seleccion": {
+    "hash": "d66374dc261f36ee1358c2be829f2684ddde9b897589a9f49a65da496bebee1c",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_piromano_seleccion.ogg",
+    "caracteres": 30,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_piromano_ataque": {
+    "hash": "45212d22374f7e45ac7117c2091f6a50c806f135a26c3f16c646c183a455c6c2",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_piromano_ataque.ogg",
+    "caracteres": 19,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_piromano_retirada": {
+    "hash": "dd196420d818a03bd9c3c915e3e853766b63933e3db94c0c45a5c3123bdef161",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_piromano_retirada.ogg",
+    "caracteres": 25,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_piromano_baja": {
+    "hash": "fdf7f2ea1085dc778f99eed79972fdc390f2e2fcb8e735e235d1b89c2f268143",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_piromano_baja.ogg",
+    "caracteres": 28,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_borrachin_seleccion": {
+    "hash": "54040e8e74340a837a1a79e812b6ec5b4d5bcfd0578298d24c3fdbce8457c694",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_borrachin_seleccion.ogg",
+    "caracteres": 40,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_borrachin_ataque": {
+    "hash": "d125e963b9e065e19cdab09f67394280b24f5872be2e5f4d28ac71b52dd540f3",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_borrachin_ataque.ogg",
+    "caracteres": 27,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_borrachin_retirada": {
+    "hash": "559c1f666387482ea12b78e1e1b71af8f0a1d141b1b93388806256b948e0078a",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_borrachin_retirada.ogg",
+    "caracteres": 40,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_borrachin_baja": {
+    "hash": "f751654e7abb9c6b0ac014554ca953b8acea5ecb84972157b76f8bb7290b122f",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_borrachin_baja.ogg",
+    "caracteres": 37,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_caballero_seleccion": {
+    "hash": "8247674f7a5abd49295b60307548ed1c3cc85623c9216a2de853f6dfd55ded30",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_caballero_seleccion.ogg",
+    "caracteres": 35,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_caballero_ataque": {
+    "hash": "7f810fa51e541ad455ebbd6b8a9d11879e163955972682c916020af8e2198e8b",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_caballero_ataque.ogg",
+    "caracteres": 39,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_caballero_retirada": {
+    "hash": "1a67abf2c900c6f26031bc4d866d44ff8d301e640fe7002469f4235200e0772c",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_caballero_retirada.ogg",
+    "caracteres": 34,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_caballero_baja": {
+    "hash": "4cb1d2a179785a42a0133a18f7b8146e8f2d21339c73b12dc1e4078388a4647b",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_caballero_baja.ogg",
+    "caracteres": 33,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_bruto_seleccion": {
+    "hash": "9dc1594677edee75a5ca48bc0cd8c1e5e83aea4c99856997af7548736b379625",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_bruto_seleccion.ogg",
+    "caracteres": 26,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_bruto_ataque": {
+    "hash": "7af038593c253543437484d8c4f673bc3882b5ca47efb7931df68872462d6379",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_bruto_ataque.ogg",
+    "caracteres": 27,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_bruto_retirada": {
+    "hash": "6aa2d94dc45f32ffd8e407c297e7097591a91e1d027c0e1c02be602018debe7a",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_bruto_retirada.ogg",
+    "caracteres": 31,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_bruto_baja": {
+    "hash": "5c1115924de2f595004ef525532c190ea7a66f06742ca8e33fb5c6feca77b90b",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_bruto_baja.ogg",
+    "caracteres": 33,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_doctora_seleccion": {
+    "hash": "4eb392e0dbf31ba9dffd5897f0abb0b9d0e49eab7b1285a8d5b694df663b7bdb",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_doctora_seleccion.ogg",
+    "caracteres": 33,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "unidad_doctora_ataque": {
+    "hash": "d9cbfd87c756d71a489ca33789864980e2cbed403d5c195ade33d6068ccefc33",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_doctora_ataque.ogg",
+    "caracteres": 35,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "unidad_doctora_retirada": {
+    "hash": "f98d6646b8139441d0292614534e9197697360f8d5e0fdd8b26bf62c1bf84252",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_doctora_retirada.ogg",
+    "caracteres": 36,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "unidad_doctora_baja": {
+    "hash": "8cf31ed8d7d19452689ae42eff127513eb02f50aab8949aa0b87c079a307245a",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_doctora_baja.ogg",
+    "caracteres": 35,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "unidad_cientifico_seleccion": {
+    "hash": "2e1cc7bc374b9baa0f2e3f831a8c8490ec12ad8ac06f4b0e830b2679670d0fda",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_cientifico_seleccion.ogg",
+    "caracteres": 38,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "unidad_cientifico_ataque": {
+    "hash": "ddc1a742b5b2c9bce4b3a720b8708b0002deb04d45d5d4c6ffb279a9c0a031d2",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_cientifico_ataque.ogg",
+    "caracteres": 24,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "unidad_cientifico_retirada": {
+    "hash": "67be8a048f78bccf29fb923abbb31deac9ef4032e1bde337c8975667172aff68",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_cientifico_retirada.ogg",
+    "caracteres": 41,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "unidad_cientifico_baja": {
+    "hash": "06eeaf879acd7ef5f0664ab74296159fa939b7dda9befbada00bb1399e26c33e",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_cientifico_baja.ogg",
+    "caracteres": 34,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "21m00Tcm4TlvDq8ikWAM"
+  },
+  "unidad_maquina_seleccion": {
+    "hash": "519c897a92fac456638f7bc4bc520b9de223a1bc3c12a4bcee5fd52a22edff30",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_maquina_seleccion.ogg",
+    "caracteres": 34,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_maquina_ataque": {
+    "hash": "a7c6a53a459a3bd9eb2075dd9a36b7810eba55a0b2553abf59c285b47e04ec03",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_maquina_ataque.ogg",
+    "caracteres": 34,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_maquina_retirada": {
+    "hash": "2fd4049e614f8cfec8a5e27e037485fee01f22e6598b1c858a9d0357b1b8c3ca",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_maquina_retirada.ogg",
+    "caracteres": 30,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_maquina_baja": {
+    "hash": "c40ac71e2229816699e1c38bef0e061636785e4c668c21c83614132ff70eab7c",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_maquina_baja.ogg",
+    "caracteres": 32,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "pNInz6obpgDQGcFmaJgB"
+  },
+  "unidad_perro_seleccion": {
+    "hash": "048667860504640b170b98866e05333fd6605de5c81ebc142f33055440bb4fc9",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_perro_seleccion.ogg",
+    "caracteres": 6,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_perro_ataque": {
+    "hash": "c6c35690ae45f35a3f47bc9ff84fa345fccfaa4db55a7f705509753d7a115ba8",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_perro_ataque.ogg",
+    "caracteres": 13,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_perro_retirada": {
+    "hash": "c6b3558f5f361ca097abee69a699bee2a143ef938318691ef446235fa04283f4",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_perro_retirada.ogg",
+    "caracteres": 12,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
+  },
+  "unidad_perro_baja": {
+    "hash": "b15bc070c92ea58b0f6338564e3fd8bb52843cdd9c91678b1a4d910b58dfe33a",
+    "archivo": "src/main/resources/assets/rtscolony/sounds/voice/unidad_perro_baja.ogg",
+    "caracteres": 7,
+    "modelo": "eleven_flash_v2_5",
+    "voz_id": "TxGEqnHWrfWFTfGW9XjX"
   }
 }

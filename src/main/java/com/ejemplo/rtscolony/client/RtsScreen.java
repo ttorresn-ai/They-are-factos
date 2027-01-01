@@ -11,8 +11,11 @@ import org.joml.Matrix4f;
 import com.ejemplo.rtscolony.AvisosCombate;
 import com.ejemplo.rtscolony.BuildingType;
 import com.ejemplo.rtscolony.MapaIconos;
+import com.ejemplo.rtscolony.Misiones;
 import com.ejemplo.rtscolony.Network;
 import com.ejemplo.rtscolony.Research;
+import com.ejemplo.rtscolony.ResearchEffects;
+import com.ejemplo.rtscolony.RtsDraw;
 import com.ejemplo.rtscolony.RuinKind;
 import com.ejemplo.rtscolony.RadarNet;
 import com.ejemplo.rtscolony.RuinNet;
@@ -26,6 +29,7 @@ import com.ejemplo.rtscolony.sbw.SwProduct;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.UUID;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -73,6 +77,7 @@ public class RtsScreen extends Screen {
     private float yaw;
     private long lastFrame;
     private static final int PANEL_W = 150, PANEL_H = 192, PANEL_Y = 40;
+    private Component hudHover; // recurso bajo el ratón
     static int hudBottom = 36; // hasta dónde llega el texto de arriba
     private int listTop = PANEL_Y; // las listas empiezan bajo los avisos
     private UiButton smallerButton, biggerButton;
@@ -95,12 +100,13 @@ public class RtsScreen extends Screen {
     private BlockPos dragStart;
 
     private final Set<UUID> troops = new HashSet<>();
+    private final Set<UUID> liveUnits = new HashSet<>();
     private static final List<Set<UUID>> groups = java.util.stream.IntStream.range(0, 10)
             .<Set<UUID>>mapToObj(i -> new HashSet<>()).toList(); // Ctrl+1..9
     private static final String[] POSTURES = {"Agresiva", "Defensiva", "Alto el fuego"};
     private static final String[] FORMATIONS = {"Bloque", "Línea", "Columna", "Dispersa", "Cuña", "Círculo", "Táctica"};
     private static int formation = 6; // Táctica: posiciones según el tipo de unidad
-    private UiButton postureButton, formationButton, siteButton, controlButton, ordersButton;
+    private UiButton postureButton, formationButton, rearguardButton, siteButton, controlButton, ordersButton;
 
     // ---------- Rueda de órdenes ----------
     private static final String[] WHEEL = {"Atacar", "Patrullar", "Mantener", "Detener", "Formar posiciones",
@@ -126,16 +132,67 @@ public class RtsScreen extends Screen {
     private final UiButton[] productButtons = new UiButton[SwProduct.values().length];
     private UiButton moreButton;   // pasa de página las listas largas
     private int page;
-    private String pageOf = "";    // edificio al que corresponde la página
+    private boolean pageHas;       // hay un edificio al que corresponde la página
+    private int pageCx, pageCz;
     private final Map<BuildingType, UiButton> tools = new EnumMap<>(BuildingType.class);
     private final UiButton[] tabs = new UiButton[Category.values().length];
     private final List<UiButton> buttons = new ArrayList<>(); // todos, para fichas y clics
-    private UiButton selectButton, depositButton;
+    private UiButton selectButton, depositButton, misionesButton;
+    private String shownMisiones = "";
     private final UiButton[] planButtons = new UiButton[8];
     private int selectedPlan;
     private Category category = Category.CITY;
 
     private static final int BAR_H = 40, SLOT = 20;
+
+    // ---------- Cachés de dibujo (T22): iconos, textos y proyección ----------
+    private static final int HUD_STATS = 7;
+    private static final int RES_COUNT = com.ejemplo.rtscolony.Economy.Resource.values().length;
+    private static ItemStack[] buildingStacks, unitStacks, ruinStacks, wheelStacks, resourceStacks;
+    private static String[] unitLockedNote, unitCostNote;
+    private final String[] hudText = new String[HUD_STATS];
+    private final int[] hudColor = new int[HUD_STATS];
+    private final int[] hudTextWidth = new int[HUD_STATS];
+    private final int[] hudStatX = new int[HUD_STATS], hudStatY = new int[HUD_STATS];
+    private final int[] hudSnap = new int[17], hudLast = new int[17];
+    private boolean hudValid;
+    private final String[] resAmount = new String[RES_COUNT], resDelta = new String[RES_COUNT];
+    private final int[] resAmountWidth = new int[RES_COUNT], resTextWidth = new int[RES_COUNT];
+    private final int[] resSlotX = new int[RES_COUNT], resSlotY = new int[RES_COUNT];
+    private final int[] resLastStock = new int[RES_COUNT], resLastNet = new int[RES_COUNT];
+    private boolean resValid;
+
+    private RadarNet.State radarCacheState;
+    private final Map<RadarNet.Contact, RadarText> radarTexts = new IdentityHashMap<>();
+    private final List<RadarRow> radarRows = new ArrayList<>();
+    private int radarRowCount;
+    private record RadarText(String title, List<net.minecraft.util.FormattedCharSequence> detail) {}
+    private static final class RadarRow {
+        int top, bottom, contactIndex;
+        RadarNet.Contact contact;
+        RadarText text;
+    }
+
+    private boolean projValid;
+    private int projWidth, projHeight;
+    private float projYaw = Float.NaN;
+    private double projFov = Double.NaN, projTan;
+    private double projCamX, projCamY, projCamZ;
+    private double projLookX, projLookY, projLookZ;
+    private double projSideX, projSideY, projSideZ;
+    private double projUpX, projUpY, projUpZ;
+    private final int[] projScratch = new int[2];
+
+    private final List<UiButton> unitButtons = new ArrayList<>();
+    private final int[] studyShownState, studyShownSeconds;
+    private int shownPosture = -1, shownFormation = -1, shownSiteWood = Integer.MIN_VALUE, shownSiteStone;
+    private int shownRearguard = -1;
+    private int shownGate = -1, shownDemolish = -1, shownMorePage = -1, shownMorePages = -1;
+    private final int[] cargoLastWhat = new int[3], cargoLastLimit = new int[3], cargoLastSent = new int[3];
+    private boolean cargoValid;
+    private String speechText;
+    private int speechWidth = -1, speechWidest;
+    private List<String> speechLines = List.of();
 
     private enum Category {
         CITY("Ciudad", BuildingType.CLEAR, BuildingType.DEMOLISH, BuildingType.TOWN_HALL, BuildingType.ROAD, BuildingType.CROSSWALK, BuildingType.TENT, BuildingType.HOUSE,
@@ -143,13 +200,13 @@ public class RtsScreen extends Screen {
         PRODUCTION("Producción", BuildingType.SAWMILL, BuildingType.QUARRY, BuildingType.MINE, BuildingType.FARM,
                 BuildingType.HUNTER, BuildingType.FISHERY, BuildingType.DEPOSIT),
         INDUSTRY("Industria", BuildingType.WOOD_WORKSHOP, BuildingType.STONE_WORKSHOP, BuildingType.FOUNDRY,
-                BuildingType.MARKET, BuildingType.BANK),
+                BuildingType.MARKET, BuildingType.BANK, BuildingType.SHOP),
         SERVICES("Servicios", BuildingType.SCHOOL, BuildingType.HOSPITAL,
                 BuildingType.POLICE, BuildingType.SHELTER, BuildingType.FIRE, BuildingType.WATER, BuildingType.GAS),
         MILITARY("Militar", BuildingType.PLANNING, BuildingType.BARRACKS, BuildingType.LABORATORY, BuildingType.RIFLE_RANGE,
                 BuildingType.ARMORY, BuildingType.SNIPER_POST, BuildingType.TESLA_LAB, BuildingType.TITAN_FORGE, BuildingType.KENNEL, BuildingType.WORKSHOP),
         DEFENSE("Defensa", BuildingType.WALL, BuildingType.GATE, BuildingType.TOWER, BuildingType.BALLISTA,
-                BuildingType.RADAR, BuildingType.MG_NEST, BuildingType.MISSILE_SILO, BuildingType.AIRSHIP_DOCK,
+                BuildingType.RADAR, BuildingType.BUNKER, BuildingType.MG_NEST, BuildingType.MISSILE_SILO, BuildingType.AIRSHIP_DOCK,
                 BuildingType.TESLA_SPIRE),
         ENERGY("Energía", BuildingType.PLANT, BuildingType.MILL, BuildingType.COAL_PLANT, BuildingType.POLE_WOOD, BuildingType.POLE_CONCRETE,
                 BuildingType.PYLON),
@@ -187,6 +244,7 @@ public class RtsScreen extends Screen {
             case APARTMENTS -> Items.BRICKS;
             case PARK -> Items.OAK_SAPLING;
             case MARKET -> Items.EMERALD;
+            case SHOP -> Items.CLOCK;
             case GREENHOUSE -> Items.GLASS;
             case SCHOOL -> Items.BOOK;
             case HOSPITAL -> Items.GOLDEN_APPLE;
@@ -253,6 +311,7 @@ public class RtsScreen extends Screen {
             case MISSILE_SILO, CAR_MISSILE -> Items.FIREWORK_ROCKET;
             case AIRSHIP_DOCK -> Items.PHANTOM_MEMBRANE;
             case TESLA_SPIRE -> Items.END_ROD;
+            case BUNKER -> Items.SHIELD;
         };
     }
 
@@ -290,8 +349,81 @@ public class RtsScreen extends Screen {
             case MARSHAL -> Items.IRON_INGOT;
             case ASSAULT -> Items.IRON_NUGGET;
             case GUNNER -> Items.CHAIN;
+            case CARABINERO -> Items.IRON_CHESTPLATE;
+            case CAZADOR -> Items.TIPPED_ARROW;
             case DRIVER -> Items.SADDLE;
         };
+    }
+
+    private static ItemStack buildingStack(BuildingType type) {
+        if (buildingStacks == null) buildingStacks = new ItemStack[BuildingType.values().length];
+        ItemStack stack = buildingStacks[type.ordinal()];
+        if (stack == null) {
+            stack = new ItemStack(iconOf(type));
+            buildingStacks[type.ordinal()] = stack;
+        }
+        return stack;
+    }
+
+    private static ItemStack unitStack(UnitKind kind) {
+        if (unitStacks == null) unitStacks = new ItemStack[UnitKind.values().length];
+        ItemStack stack = unitStacks[kind.ordinal()];
+        if (stack == null) {
+            stack = new ItemStack(icon(kind));
+            unitStacks[kind.ordinal()] = stack;
+        }
+        return stack;
+    }
+
+    private static ItemStack ruinStack(RuinKind kind) {
+        if (ruinStacks == null) ruinStacks = new ItemStack[RuinKind.values().length];
+        ItemStack stack = ruinStacks[kind.ordinal()];
+        if (stack == null) {
+            stack = new ItemStack(icon(kind));
+            ruinStacks[kind.ordinal()] = stack;
+        }
+        return stack;
+    }
+
+    private static ItemStack wheelStack(int index) {
+        if (wheelStacks == null) wheelStacks = new ItemStack[WHEEL_ICONS.length];
+        ItemStack stack = wheelStacks[index];
+        if (stack == null) {
+            stack = new ItemStack(WHEEL_ICONS[index]);
+            wheelStacks[index] = stack;
+        }
+        return stack;
+    }
+
+    private static ItemStack resourceStack(com.ejemplo.rtscolony.Economy.Resource resource) {
+        if (resourceStacks == null) resourceStacks = new ItemStack[RES_COUNT];
+        ItemStack stack = resourceStacks[resource.ordinal()];
+        if (stack == null) {
+            stack = new ItemStack(ResourceIcons.item(resource));
+            resourceStacks[resource.ordinal()] = stack;
+        }
+        return stack;
+    }
+
+    private static String unitNote(UnitKind kind, boolean locked) {
+        if (unitLockedNote == null) {
+            unitLockedNote = new String[UnitKind.values().length];
+            unitCostNote = new String[UnitKind.values().length];
+        }
+        if (locked) {
+            String note = unitLockedNote[kind.ordinal()];
+            if (note == null) {
+                note = "Falta " + kind.research.label;
+                unitLockedNote[kind.ordinal()] = note;
+            }
+            return note;
+        }
+        String note = unitCostNote[kind.ordinal()];
+        if (note == null) {
+            note = kind.wood + "M " + kind.stone + "P " + kind.food + "C";
+            unitCostNote[kind.ordinal()] = note;
+        }
+        return note;
     }
 
     private static String name(BuildingType type) {
@@ -316,6 +448,7 @@ public class RtsScreen extends Screen {
             case CAR_TURRET -> "Vagón ametrallador";
             case CAR_MISSILE -> "Vagón lanzamisiles";
             case MG_NEST -> "Nido de ametralladoras";
+            case SHOP -> "Bazar de la colonia";
             case MISSILE_SILO -> "Silo de misiles";
             case AIRSHIP_DOCK -> "Muelle de dirigibles";
             case TESLA_SPIRE -> "Aguja Tesla de éter";
@@ -330,6 +463,11 @@ public class RtsScreen extends Screen {
 
     public RtsScreen() {
         super(Component.literal("RTS"));
+        int research = Research.values().length;
+        studyShownState = new int[research];
+        studyShownSeconds = new int[research];
+        java.util.Arrays.fill(studyShownState, -1);
+        java.util.Arrays.fill(studyShownSeconds, -2);
     }
 
     @Override
@@ -347,6 +485,9 @@ public class RtsScreen extends Screen {
             moveCamera();
             minecraft.setCameraEntity(camera);
         }
+        // Al volver del tutorial la cámara ya existe: hay que recuperarla.
+        minecraft.setCameraEntity(camera);
+        lastFrame = System.nanoTime();
         buttons.clear();
         tools.clear();
         List<Category> shownTabs = new ArrayList<>(List.of(Category.values()));
@@ -402,6 +543,18 @@ public class RtsScreen extends Screen {
         biggerButton = add(new UiButton(22, height - BAR_H + 2, 14, 13, "+", ItemStack.EMPTY, () -> resizeUi(1)));
         smallerButton.card = biggerButton.card = () -> List.of(Component.literal("Tamaño de la interfaz"),
                 gray("También con las teclas + y -"));
+        UiButton help = add(new UiButton(width - 20, height - BAR_H + 2, 14, 13, "?", ItemStack.EMPTY,
+                () -> minecraft.setScreen(new AyudaScreen(this))));
+        help.card = () -> List.of(Component.literal("Ayuda y primeros pasos (F2)"),
+                gray("Controles, bucle de juego y objetivos iniciales"));
+        misionesButton = add(new UiButton(width - 40, height - BAR_H + 2, 18, 13, "M", ItemStack.EMPTY,
+                () -> minecraft.setScreen(new MisionesScreen(this))));
+        misionesButton.card = () -> {
+            List<Component> lines = new ArrayList<>();
+            lines.add(Component.literal(Misiones.TITULO + " (M)"));
+            for (String line : Misiones.resumenLineas(Network.misiones)) lines.add(gray(line));
+            return lines;
+        };
         int panelX = width - PANEL_W - 4;
         postureButton = add(new UiButton(4, height - BAR_H - 30, 120, 16, "Postura", ItemStack.EMPTY,
                 this::cyclePosture));
@@ -411,6 +564,10 @@ public class RtsScreen extends Screen {
                 this::cycleFormation));
         formationButton.card = () -> List.of(Component.literal("Formación (F)"),
                 gray("Las elegidas se reordenan al momento y marchan así"));
+        rearguardButton = add(new UiButton(436, height - BAR_H - 30, 116, 16, "Retaguardia: No", ItemStack.EMPTY,
+                this::toggleRearguard));
+        rearguardButton.card = () -> List.of(Component.literal("Retaguardia (G)"),
+                gray("Mantiene el puesto atrincherado sin perseguir ni maniobrar; en formación va detrás"));
         controlButton = add(new UiButton(248, height - BAR_H - 30, 90, 16, "Controlar (U)", ItemStack.EMPTY,
                 this::startDive));
         ordersButton = add(new UiButton(342, height - BAR_H - 30, 90, 16, "Órdenes (R)", ItemStack.EMPTY,
@@ -493,6 +650,8 @@ public class RtsScreen extends Screen {
     }
 
     private static Item researchIcon(Research r) {
+        if (r == Research.CAMPAIGN_LOGISTICS) return Items.COMPASS;
+        if (r == Research.IMPROVED_POWDER) return Items.GUNPOWDER;
         if (r.lab() != BuildingType.LABORATORY) return Items.WRITABLE_BOOK;
         if (r.ordinal() >= Research.FORTIFICATIONS.ordinal()) {
             for (BuildingType t : BuildingType.values()) {
@@ -525,7 +684,7 @@ public class RtsScreen extends Screen {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal(title).withStyle(ChatFormatting.GOLD));
         for (var r : com.ejemplo.rtscolony.Economy.Resource.values()) {
-            cost(lines, r.label, cost[r.ordinal()], Network.econ.stock()[r.ordinal()]);
+            cost(lines, r, cost[r.ordinal()], Network.econ.stock()[r.ordinal()]);
         }
         return lines;
     }
@@ -553,20 +712,21 @@ public class RtsScreen extends Screen {
         return Component.literal(text).withStyle(ChatFormatting.GRAY);
     }
 
-    /** Una línea de costo: en rojo si no alcanza. */
-    private static void cost(List<Component> lines, String resource, int needed, int owned) {
+    /** Una línea de costo con icono: en rojo si no alcanza. */
+    private static void cost(List<Component> lines, com.ejemplo.rtscolony.Economy.Resource r, int needed, int owned) {
         if (needed <= 0) return;
-        lines.add(Component.literal(resource + ": " + needed + " (tienes " + owned + ")")
-                .withStyle(owned >= needed ? ChatFormatting.GREEN : ChatFormatting.RED));
+        lines.add(ResourceIcons.glyph(r).append(Component.literal(" " + needed + " " + r.label + " (tienes " + owned + ")")
+                .withStyle(style -> style.withFont(net.minecraft.network.chat.Style.DEFAULT_FONT)
+                        .applyFormat(owned >= needed ? ChatFormatting.GREEN : ChatFormatting.RED))));
     }
 
     private static List<Component> costs(String title, int wood, int stone, int food) {
         Network.Sync s = Network.latest;
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal(title).withStyle(ChatFormatting.GOLD));
-        cost(lines, "Madera", wood, s.wood());
-        cost(lines, "Piedra", stone, s.stone());
-        cost(lines, "Comida", food, s.food());
+        cost(lines, com.ejemplo.rtscolony.Economy.Resource.WOOD, wood, s.wood());
+        cost(lines, com.ejemplo.rtscolony.Economy.Resource.STONE, stone, s.stone());
+        cost(lines, com.ejemplo.rtscolony.Economy.Resource.FOOD, food, s.food());
         return lines;
     }
 
@@ -588,7 +748,7 @@ public class RtsScreen extends Screen {
         missing(lines, type.requires());
         int[] extra = com.ejemplo.rtscolony.Economy.extraCost(type);
         for (var r : com.ejemplo.rtscolony.Economy.Resource.values()) {
-            cost(lines, r.label, extra[r.ordinal()], Network.econ.stock()[r.ordinal()]);
+            cost(lines, r, extra[r.ordinal()], Network.econ.stock()[r.ordinal()]);
         }
         int jobs = com.ejemplo.rtscolony.Economy.jobs(type), upkeep = com.ejemplo.rtscolony.Economy.upkeep(type);
         if (jobs + upkeep > 0) lines.add(gray("Obreros: " + jobs + "  Gasto: " + upkeep + " oro/día"));
@@ -623,9 +783,10 @@ public class RtsScreen extends Screen {
             case CAR_TANK -> "Vagón cisterna de cobre y latón con tanques";
             case CAR_ARMORED -> "Vagón escolta blindado con plataforma defensiva";
             case SHELTER -> "Aísla a los heridos y detiene la incubación";
-            case SCHOOL -> "+20% investigación por nivel (máx. +60%) con obreros";
-            case HOSPITAL -> "Cura +1 vida/5 s por nivel a tropas a 24 bloques con obreros; entrena médicos";
-            case RADAR -> "Capta civiles y hordas lejanas; los Exploradores las identifican";
+            case SCHOOL -> "+20% investigación global por nivel (máx. +60%) con obreros";
+            case HOSPITAL -> "Cura y evita 10% de bajas por nivel; acelera civiles heridos";
+            case TOWN_HALL -> "Proclama doctrina y decretos cívicos; centro de la colonia";
+            case RADAR -> "Capta y avisa hordas lejanas con antelación; marca objetivos para los silos";
             case PLANNING -> "Sede del comandante: tropas y murallas";
             case POLE_WOOD, POLE_CONCRETE -> "Cabe sobre una calle: clic en el tramo";
             case FISHERY -> "Comida del agua cercana";
@@ -633,9 +794,11 @@ public class RtsScreen extends Screen {
             case STONE_WORKSHOP -> "+20% piedra; permite nivel 3";
             case FOUNDRY -> "+30% en minas";
             case MARKET -> "+25% impuestos por nivel (máx. 100%)";
-            case BANK -> "+150 oro al día por nivel";
+            case SHOP -> "Tienda física: stock diario de recursos y piezas de Create; usa /rtscolony tienda junto al Bazar";
+            case BANK -> "+150 oro/día por nivel, interés sobre reservas y préstamos";
             case DEPOSIT -> "+1000 de almacén por nivel. Sin calle al Ayuntamiento es remoto";
-            case PLANT -> "+120 FE/t por nivel y +200 000 de reserva";
+            case PLANT -> "+120 FE/t por nivel; quema carbón para +60 FE/t por nivel y circuitos esenciales";
+            case BUNKER -> "Guarnición reforzada (8 plazas) y 40-60% menos daño según nivel";
             case MILL -> "+30 FE/t por nivel";
             case COAL_PLANT -> "+200 FE/t; quema 5 carbón por ciclo";
             case BALLISTA -> "Dispara sola a los enemigos";
@@ -698,11 +861,12 @@ public class RtsScreen extends Screen {
 
     /** ¿El módulo ya está ocupado o lo explota otro edificio del mismo tipo? */
     private boolean taken(int x, int z, BuildingType type) {
-        return Network.buildings.stream().anyMatch(i -> {
+        for (Network.Info i : Network.buildings) {
             int r = i.buildingType() == type ? com.ejemplo.rtscolony.Economy.radius(type, i.level()) : 0;
             int size = i.buildingType().size;
-            return x >= i.cx() - r && x < i.cx() + size + r && z >= i.cz() - r && z < i.cz() + size + r;
-        });
+            if (x >= i.cx() - r && x < i.cx() + size + r && z >= i.cz() - r && z < i.cz() + size + r) return true;
+        }
+        return false;
     }
 
     private List<Component> unitCard(UnitKind kind) {
@@ -791,8 +955,11 @@ public class RtsScreen extends Screen {
         BuildingType building = java.util.Arrays.stream(BuildingType.values())
                 .filter(t -> t.requires() == r).findFirst().orElse(null);
         if (names.isEmpty()) {
-            return "Desbloquea: " + java.util.Arrays.stream(BuildingType.values()).filter(t -> t.requires() == r)
+            String buildings = java.util.Arrays.stream(BuildingType.values()).filter(t -> t.requires() == r)
                     .map(t -> t.label).collect(java.util.stream.Collectors.joining(", "));
+            String effect = ResearchEffects.description(r);
+            if (buildings.isEmpty()) return effect == null ? "Desbloquea equipo" : effect;
+            return "Desbloquea: " + buildings + (effect == null ? "" : ". " + effect);
         }
         return "Desbloquea: " + String.join(", ", names)
                 + (building == null ? "" : " y el edificio " + building.label);
@@ -837,9 +1004,10 @@ public class RtsScreen extends Screen {
 
     private Network.Info selection() {
         if (!hasSelection) return null;
-        return Network.buildings.stream()
-                .filter(i -> i.cx() == selectedX && i.cz() == selectedZ)
-                .findFirst().orElse(null);
+        for (Network.Info info : Network.buildings) {
+            if (info.cx() == selectedX && info.cz() == selectedZ) return info;
+        }
+        return null;
     }
 
     private Network.Info buildingAt(BlockPos pos) {
@@ -847,10 +1015,11 @@ public class RtsScreen extends Screen {
         if (!s.founded()) return null;
         int cx = Math.floorDiv(pos.getX() - s.origin().getX(), BuildingType.CELL);
         int cz = Math.floorDiv(pos.getZ() - s.origin().getZ(), BuildingType.CELL);
-        return Network.buildings.stream().filter(i -> {
-            int size = i.buildingType().size;
-            return cx >= i.cx() && cx < i.cx() + size && cz >= i.cz() && cz < i.cz() + size;
-        }).findFirst().orElse(null);
+        for (Network.Info info : Network.buildings) {
+            int size = info.buildingType().size;
+            if (cx >= info.cx() && cx < info.cx() + size && cz >= info.cz() && cz < info.cz() + size) return info;
+        }
+        return null;
     }
 
     private BlockPos cornerOf(Network.Info info) {
@@ -904,20 +1073,32 @@ public class RtsScreen extends Screen {
                 empty ? Ruins.repairWood(m.height()) : 0, empty ? Ruins.repairStone(m.height()) : 0);
     }
 
-    private static java.util.stream.Stream<Wild> wilds() {
-        return java.util.stream.Stream.concat(RuinNet.sites.stream().map(s -> wild(s)),
-                RuinNet.marks.stream().map(m -> wild(m)));
-    }
-
     private BlockPos wildCorner(BlockPos at) {
-        return wilds().filter(w -> at.getX() >= w.from().getX() && at.getX() < w.from().getX() + w.side()
-                        && at.getZ() >= w.from().getZ() && at.getZ() < w.from().getZ() + w.side())
-                .map(Wild::from).findFirst().orElse(null);
+        int wx = at.getX(), wz = at.getZ();
+        for (RuinNet.Site s : RuinNet.sites) {
+            if (wx >= s.x() && wx < s.x() + s.side() && wz >= s.z() && wz < s.z() + s.side()) {
+                return new BlockPos(s.x(), s.y(), s.z());
+            }
+        }
+        for (RuinNet.Mark m : RuinNet.marks) {
+            int fromX = m.x() * Ruins.SIDE, fromZ = m.z() * Ruins.SIDE;
+            if (wx >= fromX && wx < fromX + Ruins.SIDE && wz >= fromZ && wz < fromZ + Ruins.SIDE) {
+                return new BlockPos(fromX, m.y(), fromZ);
+            }
+        }
+        return null;
     }
 
     private Wild wildSelection() {
         if (wild == null || selected != null) return null;
-        return wilds().filter(w -> w.from().equals(wild)).findFirst().orElse(null);
+        for (RuinNet.Site s : RuinNet.sites) {
+            if (s.x() == wild.getX() && s.y() == wild.getY() && s.z() == wild.getZ()) return wild(s);
+        }
+        for (RuinNet.Mark m : RuinNet.marks) {
+            if (m.x() * Ruins.SIDE == wild.getX() && m.y() == wild.getY()
+                    && m.z() * Ruins.SIDE == wild.getZ()) return wild(m);
+        }
+        return null;
     }
 
     private void drawWildPanel(GuiGraphics graphics, Wild w) {
@@ -980,6 +1161,14 @@ public class RtsScreen extends Screen {
             wheelOpen = false;
             return true;
         }
+        if (key == GLFW.GLFW_KEY_F2) {
+            minecraft.setScreen(new AyudaScreen(this));
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_M) {
+            minecraft.setScreen(new MisionesScreen(this));
+            return true;
+        }
         Vec3 target = CityAlert.target();
         if (key == GLFW.GLFW_KEY_SPACE && target != null && !mapMode) {
             lookAt(target);
@@ -1007,6 +1196,7 @@ public class RtsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        hudHover = null;
         MapView.scan(minecraft);
         if (System.currentTimeMillis() >= nextWatch) { // avisa qué se está mirando
             nextWatch = System.currentTimeMillis() + 1000;
@@ -1019,8 +1209,19 @@ public class RtsScreen extends Screen {
             renderDive(graphics);
             return;
         }
-        troops.retainAll(TroopNet.units.stream().map(TroopNet.Unit::id).toList());
+        if (!troops.isEmpty()) {
+            liveUnits.clear();
+            for (TroopNet.Unit unit : TroopNet.units) liveUnits.add(unit.id());
+            troops.retainAll(liveUnits);
+        }
         updateToolbar();
+        if (misionesButton != null) {
+            String etiqueta = Misiones.etiquetaBoton(Network.misiones);
+            if (!etiqueta.equals(shownMisiones)) {
+                shownMisiones = etiqueta;
+                misionesButton.setText(etiqueta);
+            }
+        }
         controlButton.visible = troops.size() == 1;
         ordersButton.visible = !troops.isEmpty();
         lastMouseX = mouseX;
@@ -1028,28 +1229,68 @@ public class RtsScreen extends Screen {
         if (troops.isEmpty()) wheelOpen = false;
         postureButton.visible = !troops.isEmpty();
         formationButton.visible = !troops.isEmpty();
-        postureButton.setMessage(Component.literal("Postura: " + POSTURES[posture()]));
-        formationButton.setMessage(Component.literal("Formación: " + FORMATIONS[formation]));
+        rearguardButton.visible = !troops.isEmpty();
+        int actualPosture = posture();
+        if (actualPosture != shownPosture) {
+            shownPosture = actualPosture;
+            postureButton.setText("Postura: " + POSTURES[actualPosture]);
+        }
+        if (formation != shownFormation) {
+            shownFormation = formation;
+            formationButton.setText("Formación: " + FORMATIONS[formation]);
+        }
+        int actualRearguard = rearguard() ? 1 : 0;
+        if (actualRearguard != shownRearguard) {
+            shownRearguard = actualRearguard;
+            rearguardButton.setText("Retaguardia: " + (actualRearguard == 1 ? "Sí" : "No"));
+        }
         Wild repairable = selection() == null ? wildSelection() : null;
         siteButton.visible = !mapMode && repairable != null && repairable.wood() > 0;
         if (siteButton.visible) {
-            siteButton.setMessage(Component.literal("Reparar: " + repairable.wood() + " mad, " + repairable.stone() + " pie"));
+            int wood = repairable.wood(), stone = repairable.stone();
+            if (wood != shownSiteWood || stone != shownSiteStone) {
+                shownSiteWood = wood;
+                shownSiteStone = stone;
+                siteButton.setText("Reparar: " + wood + " mad, " + stone + " pie");
+            }
         }
         if (mapMode) {
             renderMap(graphics, mouseX, mouseY, partialTick);
             return;
         }
-        boolean overButton = buttons.stream().anyMatch(b -> b.contains(mouseX, mouseY));
+        boolean overButton = false;
+        for (UiButton button : buttons) {
+            if (button.contains(mouseX, mouseY)) {
+                overButton = true;
+                break;
+            }
+        }
         hovered = mouseY < height - BAR_H - 14 && !overButton && !overPanel(mouseX, mouseY)
                 ? pick(mouseX, mouseY) : null;
         Network.Info info = selection();
         updateUnitButtons(info);
         upgradeButton.visible = info != null;
         repairButton.visible = info != null;
-        gateButton.visible = info != null && info.buildingType() == BuildingType.GATE;
+        boolean stoppable = info != null && com.ejemplo.rtscolony.Economy.jobs(info.buildingType()) > 0;
+        gateButton.visible = stoppable || info != null && info.buildingType() == BuildingType.GATE;
+        if (gateButton.visible) {
+            int gateState = !stoppable ? 0 : info.paused() ? 1 : 2;
+            if (gateState != shownGate) {
+                shownGate = gateState;
+                gateButton.setText(gateState == 0 ? "Abrir / Cerrar" : gateState == 1 ? "Reanudar" : "Detener");
+            }
+        } else {
+            shownGate = -1;
+        }
         demolishButton.visible = info != null;
         if (info != null) {
-            demolishButton.setMessage(Component.literal(armed(cornerOf(info)) ? "¿Seguro? Otro clic" : "Demoler"));
+            int demolishState = armed(cornerOf(info)) ? 1 : 0;
+            if (demolishState != shownDemolish) {
+                shownDemolish = demolishState;
+                demolishButton.setText(demolishState == 1 ? "¿Seguro? Otro clic" : "Demoler");
+            }
+        } else {
+            shownDemolish = -1;
         }
         if (info != null) {
             upgradeButton.active = info.complete() && !info.infected() && info.level() < BuildingType.MAX_LEVEL
@@ -1068,7 +1309,7 @@ public class RtsScreen extends Screen {
         graphics.fill(0, height - BAR_H, width, height, 0xE01A120B);
         Steam.pipe(graphics, 0, width, height - BAR_H - 2);
         drawRuins(graphics, mouseX, mouseY);
-        drawHud(graphics);
+        drawHud(graphics, mouseX, mouseY);
         super.render(graphics, mouseX, mouseY, partialTick);
         drawCompass(graphics, 180 - yaw);
         drawTroops(graphics);
@@ -1094,52 +1335,117 @@ public class RtsScreen extends Screen {
             graphics.drawCenteredString(font, "Sin planos: pulsa J y pide uno", width / 2, height - 16, 0xAAAAAA);
         }
         drawWheel(graphics, mouseX, mouseY);
+        if (hudHover != null) graphics.renderTooltip(font, hudHover, mouseX, mouseY);
     }
 
-    private record Stat(String text, int color) {}
-
     /** Recursos y estado en el menor número de líneas posible, sobre un fondo que solo cubre el texto. */
-    private void drawHud(GuiGraphics graphics) {
+    private void drawHud(GuiGraphics graphics, int mouseX, int mouseY) {
         Network.Econ econ = Network.econ;
         Network.Power power = Network.power;
-        List<Stat> stats = new ArrayList<>();
-        for (var res : com.ejemplo.rtscolony.Economy.Resource.values()) {
-            int net = econ.net()[res.ordinal()];
-            stats.add(new Stat(res.label + " " + econ.stock()[res.ordinal()]
-                    + (net == 0 ? "" : (net > 0 ? " +" : " ") + net), net < 0 ? 0xFF7777 : 0xFFFFFF));
-        }
-        stats.add(new Stat("Pob. " + econ.population() + "/" + Network.latest.housing(), 0xAAFFAA));
-        stats.add(new Stat("Empleos " + econ.jobs(), econ.jobs() > econ.population() ? 0xFFAA55 : 0xAAFFAA));
-        stats.add(new Stat("Tope " + econ.cap(), 0xAAAAAA));
-        stats.add(new Stat("Ciclo " + econ.seconds() + " s", 0xAAAAAA));
-        stats.add(new Stat("Día +" + econ.income() + "/-" + econ.expenses() + " oro ("
-                + econ.daySeconds() / 60 + ":" + String.format("%02d", econ.daySeconds() % 60) + ")",
-                econ.stock()[3] + econ.income() < econ.expenses() ? 0xFF7777 : 0xFFD24A));
-        boolean blackout = power.energy() == 0 && power.demand() > power.generation();
-        stats.add(new Stat("FE " + power.energy() + "/" + power.capacity() + " (-" + power.demand() + "/t)"
-                + (blackout ? " APAGÓN" : ""), blackout ? 0xFF5555 : 0x55FFFF));
         var army = TroopNet.army;
-        stats.add(new Stat("Ejército " + army.used() + "/" + army.limit() + " (" + army.upkeep() + " oro/día)"
-                + (troops.isEmpty() ? "" : " Elegidas " + troops.size()),
-                army.used() >= army.limit() ? 0xFFAA55 : 0xFFFFFF));
+        int pop = econ.population(), housing = Network.latest.housing(), jobs = econ.jobs();
+        int energy = power.energy(), capacity = power.capacity(), demand = power.demand(), generation = power.generation();
+        int used = army.used(), limit = army.limit(), upkeep = army.upkeep(), troopCount = troops.size();
+        int gold = econ.stock()[3], income = econ.income(), expenses = econ.expenses();
+        int daySeconds = econ.daySeconds();
+        int[] snap = hudSnap;
+        snap[0] = pop; snap[1] = housing; snap[2] = jobs; snap[3] = econ.cap(); snap[4] = econ.seconds();
+        snap[5] = income; snap[6] = expenses; snap[7] = daySeconds; snap[8] = gold;
+        snap[9] = energy; snap[10] = capacity; snap[11] = demand; snap[12] = generation;
+        snap[13] = used; snap[14] = limit; snap[15] = upkeep; snap[16] = troopCount;
+        boolean changed = !hudValid;
+        if (!changed) {
+            for (int i = 0; i < snap.length; i++) {
+                if (snap[i] != hudLast[i]) {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (changed) {
+            hudValid = true;
+            System.arraycopy(snap, 0, hudLast, 0, snap.length);
+            hudText[0] = "Pob. " + pop + "/" + housing;
+            hudColor[0] = 0xAAFFAA;
+            hudText[1] = "Empleos " + jobs;
+            hudColor[1] = jobs > pop ? 0xFFAA55 : 0xAAFFAA;
+            hudText[2] = "Tope " + econ.cap();
+            hudColor[2] = 0xAAAAAA;
+            hudText[3] = "Ciclo " + econ.seconds() + " s";
+            hudColor[3] = 0xAAAAAA;
+            hudText[4] = "Día +" + income + "/-" + expenses + " oro (" + RtsDraw.clock(daySeconds) + ")";
+            hudColor[4] = gold + income < expenses ? 0xFF7777 : 0xFFD24A;
+            boolean blackout = energy == 0 && demand > generation;
+            hudText[5] = "FE " + energy + "/" + capacity + " (-" + demand + "/t)" + (blackout ? " APAGÓN" : "");
+            hudColor[5] = blackout ? 0xFF5555 : 0x55FFFF;
+            hudText[6] = "Ejército " + used + "/" + limit + " (" + upkeep + " oro/día)"
+                    + (troopCount == 0 ? "" : " Elegidas " + troopCount);
+            hudColor[6] = used >= limit ? 0xFFAA55 : 0xFFFFFF;
+            for (int i = 0; i < HUD_STATS; i++) hudTextWidth[i] = font.width(hudText[i]);
+        }
 
-        List<int[]> at = new ArrayList<>();
+        // Fila de recursos: icono, cantidad y balance; el nombre sale al pasar el ratón.
+        var resources = com.ejemplo.rtscolony.Economy.Resource.values();
         int col = 4, row = 3, right = 0;
-        for (Stat stat : stats) {
-            int w = font.width(stat.text());
+        for (int i = 0; i < resources.length; i++) {
+            var res = resources[i];
+            int stock = econ.stock()[i], net = econ.net()[i];
+            if (!resValid || stock != resLastStock[i] || net != resLastNet[i]) {
+                resLastStock[i] = stock;
+                resLastNet[i] = net;
+                String amount = stock >= 900_000 ? "∞" : String.valueOf(stock);
+                String delta = net == 0 ? "" : (net > 0 ? " +" : " ") + net;
+                resAmount[i] = amount;
+                resDelta[i] = delta;
+                resAmountWidth[i] = font.width(amount);
+                resTextWidth[i] = font.width(amount + delta);
+            }
+            int w = 15 + resTextWidth[i];
+            if (col > 4 && col + w > width - 4) {
+                col = 4;
+                row += 15;
+            }
+            resSlotX[i] = col;
+            resSlotY[i] = row;
+            right = Math.max(right, col + w);
+            col += w + 8;
+        }
+        resValid = true;
+        row += 16;
+        col = 4;
+        for (int i = 0; i < HUD_STATS; i++) {
+            int w = hudTextWidth[i];
             if (col > 4 && col + w > width - 4) {
                 col = 4;
                 row += 10;
             }
-            at.add(new int[] {col, row});
+            hudStatX[i] = col;
+            hudStatY[i] = row;
             right = Math.max(right, col + w);
             col += w + 9;
         }
         hudBottom = row + 11;
         Steam.frame(graphics, -2, -2, right + 7, hudBottom + 1, Steam.BRASS, Steam.BRASS_DARK, 0xD0241A12);
         Steam.rivet(graphics, right + 1, hudBottom - 4);
-        for (int i = 0; i < stats.size(); i++) {
-            graphics.drawString(font, stats.get(i).text(), at.get(i)[0], at.get(i)[1], stats.get(i).color());
+        for (int i = 0; i < HUD_STATS; i++) {
+            graphics.drawString(font, hudText[i], hudStatX[i], hudStatY[i], hudColor[i]);
+        }
+        for (int i = 0; i < resources.length; i++) {
+            var res = resources[i];
+            int x = resSlotX[i], y = resSlotY[i];
+            int stock = econ.stock()[i], net = econ.net()[i];
+            boolean full = res != com.ejemplo.rtscolony.Economy.Resource.GOLD && stock >= econ.cap()
+                    && stock < 900_000;
+            graphics.renderItem(resourceStack(res), x, y - 1);
+            graphics.drawString(font, resAmount[i], x + 15, y + 4, full ? 0xFFD24A : 0xFFFFFF);
+            if (net != 0) {
+                graphics.drawString(font, resDelta[i], x + 15 + resAmountWidth[i], y + 4,
+                        net > 0 ? 0x77DD77 : 0xFF7777);
+            }
+            if (mouseX >= x && mouseX < x + 15 + resTextWidth[i] && mouseY >= y - 1 && mouseY < y + 15) {
+                hudHover = Component.literal(res.label + ": "
+                        + (stock >= 900_000 ? "ilimitado" : stock + (full ? " (almacén lleno)" : "")));
+            }
         }
     }
 
@@ -1157,16 +1463,30 @@ public class RtsScreen extends Screen {
         TroopNet.Progress done = TroopNet.research;
         listTop = Math.max(PANEL_Y, hudBottom + CityAlert.height() + 3);
         int[] depot = cargoOf(info);
+        boolean remoteCargo = depot != null && depot[2] == 1; // solo los remotos cargan trenes
         for (int i = 0; i < cargoButtons.length; i++) {
             UiButton b = cargoButtons[i];
-            b.visible = depot != null && depot[2] == 1; // solo los remotos cargan trenes
+            b.visible = remoteCargo;
             if (!b.visible) continue;
             b.setY(listTop + i * 26);
             b.active = ready;
-            String what = depot[3] < 0 ? "Todo" : com.ejemplo.rtscolony.Economy.Resource.values()[depot[3]].label;
-            String amount = depot[4] == 0 ? "Sin límite" : depot[5] + "/" + depot[4];
-            b.setMessage(Component.literal(i == 0 ? "Sale: " + what : i == 1 ? "Cant.: " + amount : "Reiniciar"));
+            if (i == 0) {
+                if (!cargoValid || cargoLastWhat[0] != depot[3]) {
+                    cargoLastWhat[0] = depot[3];
+                    b.setText("Sale: " + (depot[3] < 0 ? "Todo"
+                            : com.ejemplo.rtscolony.Economy.Resource.values()[depot[3]].label));
+                }
+            } else if (i == 1) {
+                if (!cargoValid || cargoLastLimit[1] != depot[4] || cargoLastSent[1] != depot[5]) {
+                    cargoLastLimit[1] = depot[4];
+                    cargoLastSent[1] = depot[5];
+                    b.setText("Cant.: " + (depot[4] == 0 ? "Sin límite" : depot[5] + "/" + depot[4]));
+                }
+            } else {
+                b.setText("Reiniciar");
+            }
         }
+        cargoValid = remoteCargo;
         for (UnitKind kind : UnitKind.values()) {
             UiButton b = recruitButtons[kind.ordinal()];
             b.visible = info != null && info.buildingType() == kind.building && !kind.retired();
@@ -1174,24 +1494,31 @@ public class RtsScreen extends Screen {
             b.locked = !done.has(kind.research);
             b.poor = !affords(kind.wood, kind.stone, kind.food);
             b.active = ready && !b.locked;
-            b.note = b.locked ? "Falta " + kind.research.label
-                    : kind.wood + "M " + kind.stone + "P " + kind.food + "C";
+            b.note = unitNote(kind, b.locked);
         }
         for (Research r : Research.values()) {
             UiButton b = studyButtons[r.ordinal()];
+            int ri = r.ordinal();
             b.visible = info != null && info.buildingType() == r.lab() && !r.reserved();
             if (!b.visible) continue;
-            boolean running = done.current() == r.ordinal();
+            boolean running = done.current() == ri;
             b.done = done.has(r);
             b.locked = !b.done && !done.has(r.requires);
             b.poor = !b.done && !running && !swAffords(r.cost());
             b.active = ready && done.current() < 0 && !b.done && !b.locked && info.level() >= r.labLevel;
             b.progress = running ? (float) done.seconds() / r.seconds : -1;
-            b.setMessage(Component.literal(b.done ? r.label + " \u2714"
-                    : running ? r.label + " " + done.seconds() + "/" + r.seconds + " s" : r.label));
+            int state = (b.done ? 1 : 0) | (running ? 2 : 0);
+            int seconds = running ? done.seconds() : -1;
+            if (studyShownState[ri] != state || studyShownSeconds[ri] != seconds) {
+                studyShownState[ri] = state;
+                studyShownSeconds[ri] = seconds;
+                b.setText(b.done ? r.label + " \u2714"
+                        : running ? r.label + " " + done.seconds() + "/" + r.seconds + " s" : r.label);
+            }
         }
         // Las listas de Superb Warfare: hasta dos columnas a la izquierda del panel y, si no caben, páginas.
-        List<UiButton> list = new ArrayList<>();
+        List<UiButton> list = unitButtons;
+        list.clear();
         for (UnitKind kind : UnitKind.values()) {
             if (recruitButtons[kind.ordinal()].visible) list.add(recruitButtons[kind.ordinal()]);
         }
@@ -1208,9 +1535,15 @@ public class RtsScreen extends Screen {
             b.active = ready && !b.locked && info.level() >= p.level;
             list.add(b);
         }
-        String key = info == null ? "" : info.cx() + "," + info.cz();
-        if (!key.equals(pageOf)) {
-            pageOf = key;
+        if (info == null) {
+            if (pageHas) {
+                pageHas = false;
+                page = 0;
+            }
+        } else if (!pageHas || pageCx != info.cx() || pageCz != info.cz()) {
+            pageHas = true;
+            pageCx = info.cx();
+            pageCz = info.cz();
             page = 0;
         }
         int rows = Math.max(2, (height - BAR_H - 14 - listTop) / 23);
@@ -1228,7 +1561,11 @@ public class RtsScreen extends Screen {
         moreButton.visible = paged;
         if (paged) {
             column(moreButton, perPage, rows);
-            moreButton.setMessage(Component.literal("Más (" + (page + 1) + "/" + pages + ")"));
+            if (shownMorePage != page || shownMorePages != pages) {
+                shownMorePage = page;
+                shownMorePages = pages;
+                moreButton.setText("Más (" + (page + 1) + "/" + pages + ")");
+            }
         }
     }
 
@@ -1273,6 +1610,7 @@ public class RtsScreen extends Screen {
         if (radarVisible()) drawRadar(graphics, mouseX, mouseY);
         drawCard(graphics, mouseX, mouseY);
         drawWheel(graphics, mouseX, mouseY);
+        if (hudHover != null) graphics.renderTooltip(font, hudHover, mouseX, mouseY);
     }
 
     /** Brújula. north = grados en pantalla, en sentido horario desde arriba, hacia donde queda el norte. */
@@ -1316,7 +1654,7 @@ public class RtsScreen extends Screen {
             graphics.pose().pushPose();
             graphics.pose().translate(x, y, 0);
             graphics.pose().scale(scale, scale, 1);
-            graphics.renderItem(new ItemStack(iconOf(type)), 0, 0);
+            graphics.renderItem(buildingStack(type), 0, 0);
             graphics.pose().popPose();
 
             float life = max <= 0 ? 0 : Math.max(0, Math.min(1, now / (float) max));
@@ -1340,6 +1678,7 @@ public class RtsScreen extends Screen {
             case DEPOSIT -> Items.CHEST;
             case PARK -> Items.OAK_SAPLING;
             case MARKET -> Items.EMERALD;
+            case SHOP -> Items.CLOCK;
             case GREENHOUSE -> Items.WHEAT_SEEDS;
             case WATER -> Items.WATER_BUCKET;
             case GAS -> Items.LAVA_BUCKET;
@@ -1391,31 +1730,66 @@ public class RtsScreen extends Screen {
             case MISSILE_SILO -> Items.FIREWORK_ROCKET;
             case AIRSHIP_DOCK -> Items.PHANTOM_MEMBRANE;
             case TESLA_SPIRE -> Items.AMETHYST_CLUSTER;
+            case BUNKER -> Items.SHIELD;
             default -> Items.BRICKS;
         };
     }
 
     private int screenX(double worldX) {
-        return (int) Math.round(width / 2.0 + (worldX - mapX) * mapScale);
+        return RtsDraw.mapScreenX(worldX, mapX, mapScale, width);
     }
 
     private int screenY(double worldZ) {
-        return (int) Math.round(height / 2.0 + (worldZ - mapZ) * mapScale);
+        return RtsDraw.mapScreenY(worldZ, mapZ, mapScale, height);
+    }
+
+    /** Recalcula la base de cámara solo si cambió la vista (posición, giro, FOV o tamaño). */
+    private void ensureProjection() {
+        int w = width, h = height;
+        double fov = minecraft.options.fov().get();
+        Vec3 cam = minecraft.gameRenderer.getMainCamera().getPosition();
+        if (projValid && projWidth == w && projHeight == h && projFov == fov && projYaw == yaw
+                && projCamX == cam.x && projCamY == cam.y && projCamZ == cam.z) return;
+        projValid = true;
+        projWidth = w;
+        projHeight = h;
+        projYaw = yaw;
+        projFov = fov;
+        projCamX = cam.x;
+        projCamY = cam.y;
+        projCamZ = cam.z;
+        projTan = Math.tan(Math.toRadians(fov) / 2);
+        Vec3 look = Vec3.directionFromRotation(PITCH, yaw);
+        Vec3 side = look.cross(new Vec3(0, 1, 0)).normalize();
+        Vec3 up = side.cross(look);
+        projLookX = look.x; projLookY = look.y; projLookZ = look.z;
+        projSideX = side.x; projSideY = side.y; projSideZ = side.z;
+        projUpX = up.x; projUpY = up.y; projUpZ = up.z;
+    }
+
+    /** Igual que project pero escribe en out; evita asignar Vec3 e int[] por punto. */
+    private boolean projectInto(double wx, double wy, double wz, int[] out) {
+        if (mapMode) {
+            out[0] = screenX(wx);
+            out[1] = screenY(wz);
+            return true;
+        }
+        ensureProjection();
+        return RtsDraw.project(wx, wy, wz, projCamX, projCamY, projCamZ,
+                projLookX, projLookY, projLookZ, projSideX, projSideY, projSideZ,
+                projUpX, projUpY, projUpZ, projTan, width, height, out);
     }
 
     /** Posición en pantalla de un punto del mundo, en mapa o en 3D; null si queda detrás. */
     private int[] project(double wx, double wy, double wz) {
-        if (mapMode) return new int[] {screenX(wx), screenY(wz)};
-        Vec3 rel = new Vec3(wx, wy, wz).subtract(minecraft.gameRenderer.getMainCamera().getPosition());
-        Vec3 look = Vec3.directionFromRotation(PITCH, yaw);
-        Vec3 side = look.cross(new Vec3(0, 1, 0)).normalize();
-        Vec3 up = side.cross(look);
-        double depth = rel.dot(look);
-        if (depth <= 0) return null;
-        double tan = Math.tan(Math.toRadians(minecraft.options.fov().get()) / 2);
-        double nx = rel.dot(side) / (depth * tan * width / height);
-        double ny = rel.dot(up) / (depth * tan);
-        return new int[] {(int) ((nx + 1) / 2 * width), (int) ((1 - ny) / 2 * height)};
+        int[] out = new int[2];
+        return projectInto(wx, wy, wz, out) ? out : null;
+    }
+
+    /** Profundidad del punto en el eje de la cámara (sin asignar Vec3). */
+    private double depthOf(double wx, double wy, double wz) {
+        ensureProjection();
+        return (wx - projCamX) * projLookX + (wy - projCamY) * projLookY + (wz - projCamZ) * projLookZ;
     }
 
     /** Gris: sin explorar o vacío; celeste: sobrevivientes; rojo: infestado. */
@@ -1435,11 +1809,14 @@ public class RtsScreen extends Screen {
             case CIVIC -> Items.BOOK;
             case MILITARY -> Items.SHIELD;
             case OTHER -> Items.BRICKS;
+            case EMERGENCY -> Items.WATER_BUCKET;
+            case POLICE -> Items.IRON_SWORD;
         };
     }
 
     private int[] iconAt(RuinNet.Mark m) {
-        return project(m.x() * Ruins.SIDE + 8, m.y() + 2 + m.height(), m.z() * Ruins.SIDE + 8);
+        return projectInto(m.x() * Ruins.SIDE + 8, m.y() + 2 + m.height(), m.z() * Ruins.SIDE + 8, projScratch)
+                ? projScratch : null;
     }
 
     private RuinNet.Mark ruinIcon(double mouseX, double mouseY) {
@@ -1459,7 +1836,7 @@ public class RtsScreen extends Screen {
             graphics.fill(at[0] - 11, at[1] - 11, at[0] + 11, at[1] + 11, 0xFF000000);
             graphics.fill(at[0] - 10, at[1] - 10, at[0] + 10, at[1] + 10, MapaIconos.marcoRuin(m.state()));
             graphics.fill(at[0] - 8, at[1] - 8, at[0] + 8, at[1] + 8, MapaIconos.FONDO);
-            graphics.renderItem(new ItemStack(icon(kind)), at[0] - 8, at[1] - 8);
+            graphics.renderItem(ruinStack(kind), at[0] - 8, at[1] - 8);
             boolean over = Math.abs(mouseX - at[0]) <= 10 && Math.abs(mouseY - at[1]) <= 10;
             String status = !over ? null : m.state() == Ruins.INFECTED ? "Infestado " + m.life() + "%"
                     : m.state() == Ruins.SURVIVORS ? m.people() + " sobrevivientes"
@@ -1481,8 +1858,8 @@ public class RtsScreen extends Screen {
 
     private static final int RADAR_W = 142, SCOPE = 28;
     private int radarBottom;
-    /** Franja vertical de cada contacto dibujado, para el clic: {arriba, abajo, índice}. */
-    private final List<int[]> radarRows = new ArrayList<>();
+    private String radarHeader;
+    private int radarHeaderRange = Integer.MIN_VALUE, radarHeaderScouts = Integer.MIN_VALUE;
 
     /** Comparte la esquina derecha con las fichas: se oculta si hay una abierta. */
     private boolean radarVisible() {
@@ -1490,19 +1867,38 @@ public class RtsScreen extends Screen {
     }
 
     private static int radarColor(RadarNet.Contact c) {
+        if (c.kind() == RadarNet.SUMINISTROS) return 0xFFFFD24A;
         return c.kind() == RadarNet.CIVILS ? 0xFF55DDFF : c.incoming() ? 0xFFFF4040 : 0xFFFFAA33;
     }
 
     private static String radarTitle(RadarNet.Contact c) {
         double dx = c.x() - RadarNet.state.x(), dz = c.z() - RadarNet.state.z();
-        String[] points = {"N", "NE", "E", "SE", "S", "SO", "O", "NO"};
-        String where = points[Math.floorMod((int) Math.round(Math.toDegrees(Math.atan2(dx, -dz)) / 45), 8)];
+        String where = RtsDraw.radarDirection(dx, dz);
+        if (c.kind() == RadarNet.SUMINISTROS) {
+            return "Suministros " + where + " " + Math.round(Math.hypot(dx, dz)) + " m";
+        }
         return (c.kind() == RadarNet.CIVILS ? "Civiles " : c.incoming() ? "¡Horda! " : "Horda ")
                 + where + " " + Math.round(Math.hypot(dx, dz)) + " m"
-                + (c.eta() < 0 ? "" : "  " + c.eta() / 60 + ":" + String.format("%02d", c.eta() % 60));
+                + (c.eta() < 0 ? "" : "  " + RtsDraw.clock(c.eta()));
+    }
+
+    private RadarText radarText(RadarNet.State radar, RadarNet.Contact c) {
+        if (radar != radarCacheState) {
+            radarCacheState = radar;
+            radarTexts.clear();
+        }
+        RadarText cached = radarTexts.get(c);
+        if (cached == null) {
+            cached = new RadarText(radarTitle(c), font.split(Component.literal(radarDetail(c)), RADAR_W - 8));
+            radarTexts.put(c, cached);
+        }
+        return cached;
     }
 
     private static String radarDetail(RadarNet.Contact c) {
+        if (c.kind() == RadarNet.SUMINISTROS) {
+            return c.count() <= 0 ? "Caja caída sin guardianes" : "Caja caída · " + c.count() + " guardianes";
+        }
         if (c.count() < 0) {
             return RadarNet.state.scouts() == 0 ? "¿Cuántos? Contrata Exploradores"
                     : "Explorando... " + c.progress() + "%";
@@ -1521,21 +1917,37 @@ public class RtsScreen extends Screen {
         RadarNet.State radar = RadarNet.state;
         int left = width - RADAR_W - 4, limit = height - BAR_H - 16;
         int cx = left + RADAR_W / 2, cy = PANEL_Y + SCOPE + 14;
-        radarRows.clear();
         // La altura del fondo se calcula antes de pintar.
         int y = cy + SCOPE + 6;
-        List<List<net.minecraft.util.FormattedCharSequence>> texts = new ArrayList<>();
+        radarRowCount = 0;
+        int index = 0;
         for (RadarNet.Contact c : radar.contacts()) {
-            var lines = font.split(Component.literal(radarDetail(c)), RADAR_W - 8);
-            if (y + 11 + lines.size() * 9 > limit) break;
-            texts.add(lines);
-            radarRows.add(new int[] {y, y + 11 + lines.size() * 9, texts.size() - 1});
-            y += 13 + lines.size() * 9;
+            RadarText cached = radarText(radar, c);
+            int lines = cached.detail().size();
+            if (y + 11 + lines * 9 > limit) break;
+            RadarRow row;
+            if (radarRowCount < radarRows.size()) row = radarRows.get(radarRowCount);
+            else {
+                row = new RadarRow();
+                radarRows.add(row);
+            }
+            row.top = y;
+            row.bottom = y + 11 + lines * 9;
+            row.contact = c;
+            row.text = cached;
+            row.contactIndex = index;
+            radarRowCount++;
+            y += 13 + lines * 9;
+            index++;
         }
         radarBottom = Math.max(y, cy + SCOPE + 16);
         Steam.panel(graphics, left, PANEL_Y, left + RADAR_W, radarBottom + 4);
-        graphics.drawCenteredString(font, "Radar " + radar.range() + " m, expl. " + radar.scouts(),
-                cx, PANEL_Y + 4, Steam.TITLE);
+        if (radarHeaderRange != radar.range() || radarHeaderScouts != radar.scouts()) {
+            radarHeaderRange = radar.range();
+            radarHeaderScouts = radar.scouts();
+            radarHeader = "Radar " + radar.range() + " m, expl. " + radar.scouts();
+        }
+        graphics.drawCenteredString(font, radarHeader, cx, PANEL_Y + 4, Steam.TITLE);
         Steam.disc(graphics, cx, cy, SCOPE + 4, Steam.OUTLINE); // esfera redonda, norte arriba
         Steam.disc(graphics, cx, cy, SCOPE + 3, Steam.BRASS);
         Steam.disc(graphics, cx, cy, SCOPE + 1, Steam.BRASS_DARK);
@@ -1556,14 +1968,16 @@ public class RtsScreen extends Screen {
         if (radar.contacts().isEmpty()) {
             graphics.drawCenteredString(font, "Sin contactos", cx, cy + SCOPE + 6, 0xAAAAAA);
         }
-        for (int[] row : radarRows) {
-            RadarNet.Contact c = radar.contacts().get(row[2]);
-            if (mouseX >= left && mouseY >= row[0] && mouseY < row[1]) {
-                graphics.fill(left, row[0] - 1, left + RADAR_W, row[1], 0x30FFFFFF);
+        for (int r = 0; r < radarRowCount; r++) {
+            RadarRow row = radarRows.get(r);
+            RadarNet.Contact c = row.contact;
+            if (mouseX >= left && mouseY >= row.top && mouseY < row.bottom) {
+                graphics.fill(left, row.top - 1, left + RADAR_W, row.bottom, 0x30FFFFFF);
             }
-            graphics.drawString(font, radarTitle(c), left + 4, row[0], radarColor(c));
-            for (int i = 0; i < texts.get(row[2]).size(); i++) {
-                graphics.drawString(font, texts.get(row[2]).get(i), left + 4, row[0] + 10 + i * 9, 0xDDDDDD);
+            graphics.drawString(font, row.text.title(), left + 4, row.top, radarColor(c));
+            var lines = row.text.detail();
+            for (int i = 0; i < lines.size(); i++) {
+                graphics.drawString(font, lines.get(i), left + 4, row.top + 10 + i * 9, 0xDDDDDD);
             }
         }
     }
@@ -1571,9 +1985,10 @@ public class RtsScreen extends Screen {
     /** Clic en un contacto: abre el mapa sobre él para mandar tropas. */
     private boolean radarClick(double mouseX, double mouseY) {
         if (!radarVisible() || mouseX < width - RADAR_W - 4) return false;
-        for (int[] row : radarRows) {
-            if (mouseY < row[0] || mouseY >= row[1] || row[2] >= RadarNet.state.contacts().size()) continue;
-            RadarNet.Contact c = RadarNet.state.contacts().get(row[2]);
+        for (int i = 0; i < radarRowCount; i++) {
+            RadarRow row = radarRows.get(i);
+            if (mouseY < row.top || mouseY >= row.bottom || row.contactIndex >= RadarNet.state.contacts().size()) continue;
+            RadarNet.Contact c = RadarNet.state.contacts().get(row.contactIndex);
             mapMode = true;
             mapX = c.x();
             mapZ = c.z();
@@ -1585,21 +2000,22 @@ public class RtsScreen extends Screen {
     }
 
     private void drawRadarMap(GuiGraphics graphics) {
-        if (!RadarNet.state.online()) return;
-        for (RadarNet.Contact c : RadarNet.state.contacts()) {
+        RadarNet.State radar = RadarNet.state;
+        if (!radar.online()) return;
+        for (RadarNet.Contact c : radar.contacts()) {
             int px = screenX(c.x()), py = screenY(c.z());
             graphics.fill(px - 4, py - 4, px + 5, py + 5, radarColor(c));
             graphics.fill(px - 2, py - 2, px + 3, py + 3, 0xFF101218);
-            graphics.drawCenteredString(font, radarTitle(c), px, py + 7, radarColor(c));
+            graphics.drawCenteredString(font, radarText(radar, c).title(), px, py + 7, radarColor(c));
         }
     }
 
     private void drawTroops(GuiGraphics graphics) {
         int[] dots = com.ejemplo.rtscolony.FronteraDots.seen;
         int hover = troops.isEmpty() ? -1 : dotAt(lastMouseX, lastMouseY);
+        int[] p = projScratch;
         for (int i = 0; i + 3 < dots.length; i += 4) {
-            int[] p = project(dots[i] + 0.5, minecraft.player.getY() + 1, dots[i + 1] + 0.5);
-            if (p == null) continue;
+            if (!projectInto(dots[i] + 0.5, minecraft.player.getY() + 1, dots[i + 1] + 0.5, p)) continue;
             int r = dots[i + 2] >>> 24;
             graphics.fill(p[0] - r, p[1] - r, p[0] + r, p[1] + r, 0xFF000000 | dots[i + 2] & 0xFFFFFF);
             boolean target = dots[i + 3] == targetDot && !troops.isEmpty();
@@ -1612,8 +2028,7 @@ public class RtsScreen extends Screen {
             boolean far = y - minecraft.player.getY() > CLOSE_ZOOM;
             for (Entity e : minecraft.level.entitiesForRendering()) {
                 if (!(e instanceof Enemy) || !e.isAlive()) continue;
-                int[] p = project(e.getX(), e.getY() + 1, e.getZ());
-                if (p == null) continue;
+                if (!projectInto(e.getX(), e.getY() + 1, e.getZ(), p)) continue;
                 if (far) {
                     graphics.fill(p[0] - 2, p[1] - 2, p[0] + 2, p[1] + 2, 0xFFE03030);
                 } else {
@@ -1623,8 +2038,7 @@ public class RtsScreen extends Screen {
             }
         }
         for (TroopNet.Unit u : TroopNet.units) {
-            int[] p = project(u.x(), u.y() + 1, u.z());
-            if (p == null) continue;
+            if (!projectInto(u.x(), u.y() + 1, u.z(), p)) continue;
             boolean chosen = troops.contains(u.id());
             UnitKind kind = UnitKind.values()[u.kind()];
             int half = markerHalf(u.x(), u.y() + 1, u.z(), kind.marker());
@@ -1635,11 +2049,11 @@ public class RtsScreen extends Screen {
             if (chosen) { // elegida: borde doble y esquinas blancas
                 graphics.renderOutline(x0 - 1, y0 - 1, side + 2, side + 2, color);
                 int c = Math.max(3, side / 4);
-                for (int cx : new int[] {x0 - 2, x0 + side + 2 - c}) {
+                for (int k = 0; k < 2; k++) {
+                    int cx = k == 0 ? x0 - 2 : x0 + side + 2 - c;
                     graphics.fill(cx, y0 - 2, cx + c, y0 - 1, 0xFFFFFFFF);
                     graphics.fill(cx, y0 + side + 1, cx + c, y0 + side + 2, 0xFFFFFFFF);
-                }
-                for (int cy : new int[] {y0 - 2, y0 + side + 2 - c}) {
+                    int cy = k == 0 ? y0 - 2 : y0 + side + 2 - c;
                     graphics.fill(x0 - 2, cy, x0 - 1, cy + c, 0xFFFFFFFF);
                     graphics.fill(x0 + side + 1, cy, x0 + side + 2, cy + c, 0xFFFFFFFF);
                 }
@@ -1660,11 +2074,11 @@ public class RtsScreen extends Screen {
     private int markerHalf(double wx, double wy, double wz, double blocks) {
         double perBlock = mapScale;
         if (!mapMode) {
-            double depth = new Vec3(wx, wy, wz).subtract(minecraft.gameRenderer.getMainCamera().getPosition())
-                    .dot(Vec3.directionFromRotation(PITCH, yaw));
-            perBlock = height / (2 * Math.tan(Math.toRadians(minecraft.options.fov().get()) / 2) * Math.max(1, depth));
+            ensureProjection();
+            double depth = depthOf(wx, wy, wz);
+            perBlock = height / (2 * projTan * Math.max(1, depth));
         }
-        return (int) Math.max(3 + blocks, Math.round(blocks * perBlock / 2));
+        return RtsDraw.markerHalf(blocks, perBlock);
     }
 
     private void drawBox(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -1679,9 +2093,9 @@ public class RtsScreen extends Screen {
         int[] dots = com.ejemplo.rtscolony.FronteraDots.seen;
         int best = -1;
         double near = Double.MAX_VALUE;
+        int[] p = projScratch;
         for (int i = 0; i + 3 < dots.length; i += 4) {
-            int[] p = project(dots[i] + 0.5, minecraft.player.getY() + 1, dots[i + 1] + 0.5);
-            if (p == null) continue;
+            if (!projectInto(dots[i] + 0.5, minecraft.player.getY() + 1, dots[i + 1] + 0.5, p)) continue;
             double reach = (dots[i + 2] >>> 24) + 4; // su tamaño y un poco de margen
             double d = (p[0] - mouseX) * (p[0] - mouseX) + (p[1] - mouseY) * (p[1] - mouseY);
             if (d <= reach * reach && d < near) {
@@ -1739,10 +2153,10 @@ public class RtsScreen extends Screen {
     private Entity enemyAt(double mouseX, double mouseY) {
         Entity best = null;
         double near = 16 * 16;
+        int[] p = projScratch;
         for (Entity e : minecraft.level.entitiesForRendering()) {
             if (!(e instanceof Enemy) || !e.isAlive()) continue;
-            int[] p = project(e.getX(), e.getY() + e.getBbHeight() / 2, e.getZ());
-            if (p == null) continue;
+            if (!projectInto(e.getX(), e.getY() + e.getBbHeight() / 2, e.getZ(), p)) continue;
             double d = (p[0] - mouseX) * (p[0] - mouseX) + (p[1] - mouseY) * (p[1] - mouseY);
             if (d <= near) {
                 near = d;
@@ -1759,7 +2173,13 @@ public class RtsScreen extends Screen {
 
     /** Acerca el mapa a la unidad elegida y, al llegar, toma su control. */
     private void startDive() {
-        TroopNet.Unit unit = TroopNet.units.stream().filter(u -> troops.contains(u.id())).findFirst().orElse(null);
+        TroopNet.Unit unit = null;
+        for (TroopNet.Unit candidate : TroopNet.units) {
+            if (troops.contains(candidate.id())) {
+                unit = candidate;
+                break;
+            }
+        }
         if (unit == null || troops.size() != 1) return;
         if (!mapMode) {
             mapMode = true;
@@ -1778,7 +2198,13 @@ public class RtsScreen extends Screen {
     }
 
     private void renderDive(GuiGraphics graphics) {
-        TroopNet.Unit unit = TroopNet.units.stream().filter(u -> u.id().equals(diveId)).findFirst().orElse(null);
+        TroopNet.Unit unit = null;
+        for (TroopNet.Unit candidate : TroopNet.units) {
+            if (candidate.id().equals(diveId)) {
+                unit = candidate;
+                break;
+            }
+        }
         if (unit == null) { // cayó mientras nos acercábamos
             diveId = null;
             return;
@@ -1801,12 +2227,26 @@ public class RtsScreen extends Screen {
 
     /** La postura de la primera tropa elegida. */
     private int posture() {
-        return TroopNet.units.stream().filter(u -> troops.contains(u.id())).mapToInt(TroopNet.Unit::posture)
-                .findFirst().orElse(1);
+        for (TroopNet.Unit unit : TroopNet.units) {
+            if (troops.contains(unit.id())) return unit.posture();
+        }
+        return 1;
     }
 
     private void cyclePosture() {
         PacketDistributor.sendToServer(new TroopNet.SetPosture(List.copyOf(troops), (posture() + 1) % POSTURES.length));
+    }
+
+    /** Retaguardia de la primera tropa elegida. */
+    private boolean rearguard() {
+        for (TroopNet.Unit unit : TroopNet.units) {
+            if (troops.contains(unit.id())) return unit.rearguard();
+        }
+        return false;
+    }
+
+    private void toggleRearguard() {
+        PacketDistributor.sendToServer(new TroopNet.SetRearguard(List.copyOf(troops), !rearguard()));
     }
 
     /** Responde la primera de las tropas elegidas. */
@@ -1827,9 +2267,10 @@ public class RtsScreen extends Screen {
         double x0 = Math.min(boxX, mouseX) - 3, x1 = Math.max(boxX, mouseX) + 3;
         double y0 = Math.min(boxY, mouseY) - 3, y1 = Math.max(boxY, mouseY) + 3;
         boolean found = false;
+        int[] p = projScratch;
         for (TroopNet.Unit u : TroopNet.units) {
-            int[] p = project(u.x(), u.y() + 1, u.z());
-            if (p != null && p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1) {
+            if (projectInto(u.x(), u.y() + 1, u.z(), p)
+                    && p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1) {
                 troops.add(u.id());
                 found = true;
             }
@@ -1840,9 +2281,9 @@ public class RtsScreen extends Screen {
     private TroopNet.Unit unitAt(double mouseX, double mouseY) {
         TroopNet.Unit best = null;
         double near = Double.MAX_VALUE;
+        int[] p = projScratch;
         for (TroopNet.Unit u : TroopNet.units) {
-            int[] p = project(u.x(), u.y() + 1, u.z());
-            if (p == null) continue;
+            if (!projectInto(u.x(), u.y() + 1, u.z(), p)) continue;
             double reach = Math.max(8, markerHalf(u.x(), u.y() + 1, u.z(), UnitKind.values()[u.kind()].marker()));
             if (Math.abs(p[0] - mouseX) > reach || Math.abs(p[1] - mouseY) > reach) continue;
             double d = (p[0] - mouseX) * (p[0] - mouseX) + (p[1] - mouseY) * (p[1] - mouseY);
@@ -1924,7 +2365,7 @@ public class RtsScreen extends Screen {
             case 2, 3 -> {
                 armedOrder = TroopNet.MOVE;
                 PacketDistributor.sendToServer(new TroopNet.Command(ids, sector == 2 ? TroopNet.HOLD : TroopNet.STOP));
-                speak(UnitVoice.HOLD);
+                speak(sector == 2 ? UnitVoice.HOLD : UnitVoice.RETREAT);
             }
             case 4 -> {
                 formation = 6;
@@ -1952,7 +2393,7 @@ public class RtsScreen extends Screen {
             int half = over ? 14 : 12;
             Steam.frame(graphics, cx - half, cy - half, cx + half, cy + half, over ? Steam.BRASS_LIGHT : Steam.BRASS,
                     Steam.BRASS_DARK, over ? Steam.LEATHER_CHOSEN : Steam.LEATHER);
-            graphics.renderItem(new ItemStack(WHEEL_ICONS[i]), cx - 8, cy - 8);
+            graphics.renderItem(wheelStack(i), cx - 8, cy - 8);
         }
         String text = sector < 0 ? "Elige una orden" : WHEEL[sector];
         int w = font.width(text) / 2 + 6, ty = wheelY + WHEEL_R + 22;
@@ -1982,7 +2423,9 @@ public class RtsScreen extends Screen {
                 return true;
             }
             troops.clear();
-            TroopNet.units.stream().map(TroopNet.Unit::id).filter(group::contains).forEach(troops::add);
+            for (TroopNet.Unit unit : TroopNet.units) {
+                if (group.contains(unit.id())) troops.add(unit.id());
+            }
             if (troops.isEmpty()) return true;
             hasSelection = false;
             wild = null;
@@ -2011,11 +2454,15 @@ public class RtsScreen extends Screen {
             cycleFormation();
             return true;
         }
+        if (key == GLFW.GLFW_KEY_G) {
+            toggleRearguard();
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_X || key == GLFW.GLFW_KEY_Z) {
             armedOrder = TroopNet.MOVE;
             PacketDistributor.sendToServer(new TroopNet.Command(List.copyOf(troops),
                     key == GLFW.GLFW_KEY_X ? TroopNet.STOP : TroopNet.HOLD));
-            speak(UnitVoice.HOLD);
+            speak(key == GLFW.GLFW_KEY_X ? UnitVoice.RETREAT : UnitVoice.HOLD);
         } else if (key == GLFW.GLFW_KEY_B || key == GLFW.GLFW_KEY_N) {
             armedOrder = TroopNet.MOVE;
             PacketDistributor.sendToServer(new TroopNet.Command(List.copyOf(troops),
@@ -2065,12 +2512,19 @@ public class RtsScreen extends Screen {
     }
 
     private static boolean recruits(Network.Info info) {
-        return info != null && java.util.Arrays.stream(UnitKind.values()).anyMatch(k -> k.building == info.buildingType());
+        if (info == null) return false;
+        BuildingType building = info.buildingType();
+        for (UnitKind kind : UnitKind.values()) {
+            if (kind.building == building) return true;
+        }
+        return false;
     }
 
     private TroopNet.Training trainingAt(Network.Info info) {
-        return TroopNet.army.queues().stream()
-                .filter(t -> t.cx() == info.cx() && t.cz() == info.cz()).findFirst().orElse(null);
+        for (TroopNet.Training training : TroopNet.army.queues()) {
+            if (training.cx() == info.cx() && training.cz() == info.cz()) return training;
+        }
+        return null;
     }
 
     /** Hueco de la cola bajo el cursor, o -1. */
@@ -2096,15 +2550,15 @@ public class RtsScreen extends Screen {
             for (int i = 0; i < t.kinds().size(); i++) {
                 graphics.fill(x0 + i * 20, PANEL_Y + 98, x0 + i * 20 + 18, PANEL_Y + 116, Steam.BRASS_DARK);
                 graphics.fill(x0 + i * 20 + 1, PANEL_Y + 99, x0 + i * 20 + 17, PANEL_Y + 115, Steam.OUTLINE);
-                graphics.renderItem(new ItemStack(icon(UnitKind.values()[t.kinds().get(i)])),
+                graphics.renderItem(unitStack(UnitKind.values()[t.kinds().get(i)]),
                         x0 + i * 20 + 1, PANEL_Y + 99);
             }
         }
         graphics.drawString(font, "Clic der.: reunión", x0, PANEL_Y + 122, 0xAAAAAA);
         for (TroopNet.Rally r : TroopNet.army.rallies()) {
             if (r.cx() != info.cx() || r.cz() != info.cz()) continue;
-            int[] p = project(r.x() + 0.5, Network.latest.origin().getY() + 1, r.z() + 0.5);
-            if (p == null) continue;
+            int[] p = projScratch;
+            if (!projectInto(r.x() + 0.5, Network.latest.origin().getY() + 1, r.z() + 0.5, p)) continue;
             graphics.fill(p[0], p[1] - 10, p[0] + 1, p[1] + 1, 0xFFFFFFFF);
             graphics.fill(p[0] + 1, p[1] - 10, p[0] + 8, p[1] - 5, 0xFFFFD24A);
         }
@@ -2121,7 +2575,7 @@ public class RtsScreen extends Screen {
         if (System.currentTimeMillis() - dismissAt < 3000) return "Supr otra vez para LICENCIAR";
         if (armedOrder == TroopNet.PATROL) return "Patrullar: clic en el destino";
         if (armedOrder == TroopNet.ATTACK) return "Atacar: clic en el destino";
-        return "R órdenes  B subir/bajar  N munición  X detener  Z mantener  P patrullar  C atacar  Supr licenciar  Ctrl+1-9 grupo";
+        return "R órdenes  F formación  G retaguardia  V postura  X/Z detener/mantener  P patrullar (Mayús puntos)  C atacar";
     }
 
     /** Frase de quien habla, sobre su cabeza (arriba en el centro si no se la ve), en varias líneas si es larga. */
@@ -2131,10 +2585,18 @@ public class RtsScreen extends Screen {
         for (TroopNet.Unit u : TroopNet.units) {
             if (u.id().equals(UnitVoice.speaker)) at = project(u.x(), u.y() + 2.6, u.z());
         }
-        List<String> lines = AvisosCombate.envolver(UnitVoice.text, AvisosCombate.columnasSubtitulo(width));
+        int columns = AvisosCombate.columnasSubtitulo(width);
+        if (columns != speechWidth || !UnitVoice.text.equals(speechText)) {
+            speechText = UnitVoice.text;
+            speechWidth = columns;
+            speechLines = AvisosCombate.envolver(speechText, columns);
+            int widest = 0;
+            for (String line : speechLines) widest = Math.max(widest, font.width(line));
+            speechWidest = widest;
+        }
+        List<String> lines = speechLines;
         int lineH = 10;
-        int widest = 0;
-        for (String line : lines) widest = Math.max(widest, font.width(line));
+        int widest = speechWidest;
         int tx = at == null ? width / 2 : Math.max(widest / 2 + 4, Math.min(width - widest / 2 - 4, at[0]));
         int ty = at == null ? hudBottom + 4 : Math.max(hudBottom + 4,
                 Math.min(height - BAR_H - 24 - (lines.size() - 1) * lineH, at[1] - 10));
@@ -2154,7 +2616,7 @@ public class RtsScreen extends Screen {
         Steam.panel(graphics, x0, PANEL_Y, x0 + PANEL_W, PANEL_Y + PANEL_H);
         graphics.fill(x0 + 8, PANEL_Y + 28, x0 + PANEL_W - 8, PANEL_Y + 29, Steam.BRASS_DARK);
         String state = info.health() <= 0 ? "En ruinas" : info.infected() ? "Infectado"
-                : info.complete() ? "Activo" : "En obra";
+                : info.paused() ? "Detenido" : info.complete() ? "Activo" : "En obra";
         graphics.drawString(font, info.buildingType().label + " - nivel " + info.level(),
                 x0 + 9, PANEL_Y + 6, Steam.TITLE);
         graphics.drawString(font, "Estado: " + state, x0 + 6, PANEL_Y + 18,
@@ -2162,6 +2624,12 @@ public class RtsScreen extends Screen {
         if (info.maxDefense() > 0) drawBar(graphics, x0 + 6, PANEL_Y + 32, "Defensa", info.defense(), info.maxDefense(), 0xFF3399FF);
         drawBar(graphics, x0 + 6, PANEL_Y + 54, "Vida", info.health(), info.maxHealth(), 0xFFDD3333);
         int line = PANEL_Y + 76;
+        int jobs = com.ejemplo.rtscolony.Economy.jobs(info.buildingType());
+        if (jobs > 0) {
+            graphics.drawString(font, "Obreros requeridos: " + jobs + (info.paused() ? " (libres)" : ""),
+                    x0 + 6, line, info.paused() ? 0x999999 : 0xAAFFAA);
+            line += 12;
+        }
         for (int[] order : SwNet.orders) {
             if (order[0] != info.cx() || order[1] != info.cz()) continue;
             graphics.drawString(font, "Fabrica: " + SwProduct.values()[order[2]].label, x0 + 6, line, 0xFFD24A);
@@ -2173,12 +2641,22 @@ public class RtsScreen extends Screen {
         if (depot != null) {
             graphics.drawString(font, depot[2] == 1 ? "Remoto: carga trenes" : "Conectado: recibe",
                     x0 + 6, line, depot[2] == 1 ? 0xFFAA33 : 0x55FF55);
+            line += 10;
+            if (depot[2] != 1) {
+                graphics.drawString(font, "Redstone: entrega", x0 + 6, line, 0x999999);
+                line += 10;
+            }
+            int shown = 0;
             for (var r : com.ejemplo.rtscolony.Economy.Resource.values()) {
                 int n = depot[6 + r.ordinal()];
-                if (depot[2] != 1 || n == 0 || line > PANEL_Y + PANEL_H - 80) continue;
-                line += 10;
-                graphics.drawString(font, r.label + ": " + n, x0 + 6, line, 0xCCCCCC);
+                int y = line + shown / 2 * 13;
+                if (depot[2] != 1 || n == 0 || y > PANEL_Y + PANEL_H - 80) continue;
+                int x = x0 + 6 + shown % 2 * (PANEL_W / 2 - 6);
+                graphics.renderItem(resourceStack(r), x, y - 2);
+                graphics.drawString(font, String.valueOf(n), x + 18, y + 2, 0xCCCCCC);
+                shown++;
             }
+            line += (shown + 1) / 2 * 13;
         }
         for (Network.Yield y : Network.econ.yields()) {
             if (recruits(info)) break; // ahí va la cola de entrenamiento
@@ -2369,10 +2847,17 @@ public class RtsScreen extends Screen {
         if (!s.founded()) return true;
         int cx = Math.floorDiv(corner.getX() - s.origin().getX(), BuildingType.CELL);
         int cz = Math.floorDiv(corner.getZ() - s.origin().getZ(), BuildingType.CELL);
+        List<int[]> covered = Network.power.covered();
         for (int x = cx; x < cx + size; x++) {
             for (int z = cz; z < cz + size; z++) {
-                int px = x, pz = z;
-                if (Network.power.covered().stream().noneMatch(c -> c[0] == px && c[1] == pz)) return false;
+                boolean found = false;
+                for (int[] c : covered) {
+                    if (c[0] == x && c[1] == z) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) return false;
             }
         }
         return true;

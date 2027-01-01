@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -33,6 +34,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -61,7 +63,6 @@ public class Colony extends SavedData {
     private static final int BASE_STORAGE = 100_000;
     private static final int PLANT_STORAGE = 200_000;
     private static final int TOWN_HALL_OUTPUT = 40; // FE/t gratis para arrancar
-    private static final int PLANT_OUTPUT = 120; // FE/t por nivel, sin combustible ni otros mods
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private static final int[][] LAMP_COLUMNS = {
@@ -78,6 +79,8 @@ public class Colony extends SavedData {
         boolean complete;
         boolean renovating; // se reemplaza una versión anterior (incluye el aire)
         boolean infected;
+        boolean paused; // detenido por el jugador: sin obreros, producción ni gasto
+        boolean fueled; // T39: planta sobrealimentada con carbón en el último ciclo
         int biomass, frozen, cure; // purga de un edificio infectado
         int health, defense;
         UUID anchor;
@@ -88,6 +91,8 @@ public class Colony extends SavedData {
         SwProduct order;    // vehículo en fabricación
         int orderLeft;      // segundos que faltan
         UUID buyer;
+        String heightName;  // caché de altura de plantilla (no se guarda)
+        int height;
 
         Building(BuildingType type, int cx, int cz, Rotation rotation) {
             this.type = type;
@@ -117,7 +122,7 @@ public class Colony extends SavedData {
             String name = type.isDefensive() || type == BuildingType.RUNWAY
                     ? type.template + "_" + arms + "_" + level
                     : type.templateName(style, level);
-            return name + (infected && type != BuildingType.SHELTER ? "_inf" : "");
+            return name + (infected && type != BuildingType.SHELTER && type != BuildingType.BUNKER ? "_inf" : "");
         }
     }
 
@@ -172,14 +177,33 @@ public class Colony extends SavedData {
     private final Map<Cell, int[]> surveys = new HashMap<>(); // conteo de terreno por módulo
     private int surveyCursor;
     private long day = -1;   // último día de Minecraft cobrado
+    private int daysSurvived; // días completos desde que se fundó la colonia (hito de 20 días)
+    private boolean nocheAnunciada; // ya sonó el aviso épico de la primera noche
     private boolean unpaid;  // no alcanzó el oro: producción a la mitad hasta el próximo cobro
+    private final Hitos.Progreso hitos = new Hitos.Progreso();
+    private final Cronica.Registro cronica = new Cronica.Registro();
+    private final ParteGuerra.Registro partes = new ParteGuerra.Registro();
+    private ParteGuerra.Acumulador parteActual = new ParteGuerra.Acumulador();
+    private long clockTime; // último dayTime visto, para fechar las entradas de la crónica
     private int coalPower; // FE/t de las carboneras con obreros y carbón
     private int timer = 0;
     private long researched; // máscara de bits de Research
+    private static final int CREATIVE_STOCK = 999_999;
+    private int[] survivalStock; // reservas reales mientras hay alguien en creativo; null en supervivencia
     private final Defenses defenses = new Defenses();
     private Research studying;
     private int studiedPoints; // centésimas de segundo base de investigación (100 = 1 s)
     private int schoolBonus;   // % de velocidad de la mejor Escuela con obreros (se recalcula cada segundo)
+    private Doctrina doctrina = Doctrina.NINGUNA; // T29: una sola doctrina activa; NINGUNA en partidas viejas
+    private Decreto decreto = Decreto.NINGUNO; // T37: decreto cívico del Ayuntamiento; NINGUNO en partidas viejas
+    private int deudaBanco; // T37: deuda pendiente con el Banco; 0 en partidas viejas
+    private final Set<Building> staffedNow = new HashSet<>(); // edificios con obreros en el último ciclo (transitorio)
+    private final Diplomacia.Registro diplomacia = new Diplomacia.Registro(); // T40: relaciones con facciones
+    private final Tienda.Estado tienda = new Tienda.Estado(); // T40: stock persistente de la tienda física
+    private Dificultad dificultad = Dificultad.NORMAL; // T31: dificultad del mundo; NORMAL en partidas viejas
+    private int moral = Moral.NEUTRAL; // T36: moral de la ciudad; NEUTRAL en partidas viejas
+    private int moralBajasSoldados, moralBajasCiviles, moralHordas; // impactos recientes, se guardan
+    private boolean moralAvisoBajo, moralAvisoAlto; // avisos épicos ya dados en este tramo
     private BlockPos origin; // null hasta fundar la ciudad
     private final List<Building> buildings = new ArrayList<>();
     private final Map<Cell, Boolean> roads = new HashMap<>(); // valor: tiene paso peatonal
@@ -187,9 +211,34 @@ public class Colony extends SavedData {
     private final Map<Cell, BuildingType> poles = new HashMap<>();
     private int energy = BASE_STORAGE; // FE almacenada
 
+    // Caché de tick y envío por diferencias (todo transitorio; no se guarda en NBT).
+    private boolean statsValid;
+    private int cachedHousing, cachedDemand, cachedGeneration, cachedStorage;
+    private boolean cachedFueledPlant;
+    private Grid cachedGrid;
+    private final SyncGate<Network.Buildings> buildingsGate = new SyncGate<>();
+    private final SyncGate<Network.Roads> roadsGate = new SyncGate<>();
+    private final SyncGate<Network.Tunnels> tunnelsGate = new SyncGate<>();
+    private final SyncGate<Network.Cargo> cargoGate = new SyncGate<>();
+    private final SyncGate<Network.Sync> syncGate = new SyncGate<>();
+    private final SyncGate<Network.Power> powerGate = new SyncGate<>();
+    private final SyncGate<Network.Econ> econGate = new SyncGate<>();
+    private final SyncGate<TroopNet.Progress> progressGate = new SyncGate<>();
+    private final SyncGate.Audience syncAudience = new SyncGate.Audience();
+    private int roadsVersion;
+    private int roadsBuiltVersion = -1;
+    private Network.Roads roadsCache = new Network.Roads(List.of());
+
     public static Colony get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(
                 new SavedData.Factory<>(Colony::new, Colony::load), "rtscolony_grid");
+    }
+
+    @Override
+    public void setDirty() {
+        super.setDirty();
+        statsValid = false;
+        cachedGrid = null;
     }
 
     private static Colony load(CompoundTag tag, HolderLookup.Provider registries) {
@@ -198,6 +247,9 @@ public class Colony extends SavedData {
         c.stone = tag.getInt("stone");
         c.food = tag.getInt("food");
         c.gold = tag.getInt("gold");
+        if (tag.getIntArray("survivalStock").length == Economy.Resource.values().length) {
+            c.survivalStock = tag.getIntArray("survivalStock");
+        }
         c.iron = tag.getInt("iron");
         c.coal = tag.getInt("coal");
         c.copper = tag.getInt("copper");
@@ -205,6 +257,9 @@ public class Colony extends SavedData {
         c.population = tag.contains("population") ? tag.getInt("population") : tag.getList("civils", Tag.TAG_COMPOUND).size();
         c.cycleSeconds = tag.getInt("cycle");
         c.day = tag.contains("day") ? tag.getLong("day") : -1;
+        c.daysSurvived = tag.getInt("daysSurvived");
+        c.nocheAnunciada = tag.getBoolean("nocheAnunciada");
+        c.hitos.load(tag.getLong("hitos"));
         c.unpaid = tag.getBoolean("unpaid");
         for (Tag t : tag.getList("surveys", Tag.TAG_COMPOUND)) {
             CompoundTag e = (CompoundTag) t;
@@ -219,9 +274,34 @@ public class Colony extends SavedData {
         if (tag.hasUUID("commander")) c.officials[1] = tag.getUUID("commander");
         tag.getList("events", Tag.TAG_STRING).forEach(t -> c.events.add(t.getAsString()));
         tag.getList("notes", Tag.TAG_STRING).forEach(t -> c.notes.add(t.getAsString()));
+        List<String> cronicaLines = new ArrayList<>();
+        tag.getList("cronica", Tag.TAG_STRING).forEach(t -> cronicaLines.add(t.getAsString()));
+        c.cronica.load(cronicaLines);
+        List<String> parteLines = new ArrayList<>();
+        tag.getList("partes", Tag.TAG_STRING).forEach(t -> parteLines.add(t.getAsString()));
+        c.partes.load(parteLines);
+        int[] parteNetos = tag.getIntArray("parteNetos");
+        c.parteActual = new ParteGuerra.Acumulador(parteNetos.length == Economy.Resource.values().length
+                ? parteNetos : null, tag.getInt("parteHordas"), tag.getInt("parteNidos"), tag.getInt("parteBajas"));
         if (tag.contains("studying")) c.studying = Research.saved(tag.getString("studying"));
         c.studiedPoints = tag.contains("studiedPts")
                 ? tag.getInt("studiedPts") : Services.migrateStudyPoints(tag.getInt("studied"));
+        c.doctrina = Doctrina.saved(tag.getString("doctrina"));
+        c.decreto = Decreto.saved(tag.getString("decreto"));
+        c.deudaBanco = Math.max(0, tag.getInt("deudaBanco"));
+        c.dificultad = Dificultad.saved(tag.getString("dificultad"));
+        c.moral = tag.contains("moral") ? Moral.normalizar(tag.getInt("moral")) : Moral.NEUTRAL;
+        c.moralBajasSoldados = Math.max(0, Math.min(Moral.BAJAS_SOLDADOS_MAX, tag.getInt("moralBajasSoldados")));
+        c.moralBajasCiviles = Math.max(0, Math.min(Moral.BAJAS_CIVILES_MAX, tag.getInt("moralBajasCiviles")));
+        c.moralHordas = Math.max(0, Math.min(Moral.HORDAS_MAX, tag.getInt("moralHordas")));
+        c.moralAvisoBajo = tag.getBoolean("moralAvisoBajo");
+        c.moralAvisoAlto = tag.getBoolean("moralAvisoAlto");
+        List<String> diploLines = new ArrayList<>();
+        tag.getList("diplomacia", Tag.TAG_STRING).forEach(t -> diploLines.add(t.getAsString()));
+        c.diplomacia.load(diploLines);
+        List<String> tiendaLines = new ArrayList<>();
+        tag.getList("tienda", Tag.TAG_STRING).forEach(t -> tiendaLines.add(t.getAsString()));
+        c.tienda.load(tiendaLines);
         if (tag.contains("energy")) c.energy = tag.getInt("energy");
         for (Tag t : tag.getList("poles", Tag.TAG_COMPOUND)) {
             CompoundTag e = (CompoundTag) t;
@@ -238,6 +318,8 @@ public class Colony extends SavedData {
             b.complete = e.getBoolean("complete");
             b.renovating = e.getBoolean("renovating");
             b.infected = e.getBoolean("infected");
+            b.paused = e.getBoolean("paused");
+            b.fueled = e.getBoolean("fueled"); // T39: ausente en partidas anteriores = sin sobrealimentar
             b.biomass = e.contains("biomass") ? e.getInt("biomass") : b.infected ? biomassOf(b) : 0;
             b.cure = e.getInt("cure");
             b.health = e.getInt("health");
@@ -304,6 +386,7 @@ public class Colony extends SavedData {
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.put("garrison", garrison.save());
         tag.putLong("researched", researched);
+        if (survivalStock != null) tag.putIntArray("survivalStock", survivalStock);
         if (officials[0] != null) tag.putUUID("mayor", officials[0]);
         if (officials[1] != null) tag.putUUID("commander", officials[1]);
         ListTag eventList = new ListTag(), noteList = new ListTag();
@@ -311,9 +394,35 @@ public class Colony extends SavedData {
         notes.forEach(e -> noteList.add(net.minecraft.nbt.StringTag.valueOf(e)));
         tag.put("events", eventList);
         tag.put("notes", noteList);
+        ListTag cronicaList = new ListTag();
+        cronica.save().forEach(line -> cronicaList.add(net.minecraft.nbt.StringTag.valueOf(line)));
+        tag.put("cronica", cronicaList);
+        ListTag parteList = new ListTag();
+        partes.save().forEach(line -> parteList.add(net.minecraft.nbt.StringTag.valueOf(line)));
+        tag.put("partes", parteList);
+        tag.putIntArray("parteNetos", parteActual.netos());
+        tag.putInt("parteHordas", parteActual.hordas());
+        tag.putInt("parteNidos", parteActual.nidos());
+        tag.putInt("parteBajas", parteActual.bajas());
         if (studying != null) tag.putString("studying", studying.name());
         tag.putInt("studiedPts", studiedPoints);
         tag.putInt("studied", Services.studiedSeconds(studiedPoints)); // compatible con versiones anteriores
+        tag.putString("doctrina", doctrina.name());
+        tag.putString("decreto", decreto.name());
+        tag.putInt("deudaBanco", deudaBanco);
+        tag.putString("dificultad", dificultad.name());
+        tag.putInt("moral", moral);
+        tag.putInt("moralBajasSoldados", moralBajasSoldados);
+        tag.putInt("moralBajasCiviles", moralBajasCiviles);
+        tag.putInt("moralHordas", moralHordas);
+        tag.putBoolean("moralAvisoBajo", moralAvisoBajo);
+        tag.putBoolean("moralAvisoAlto", moralAvisoAlto);
+        ListTag diploList = new ListTag();
+        diplomacia.save().forEach(line -> diploList.add(net.minecraft.nbt.StringTag.valueOf(line)));
+        tag.put("diplomacia", diploList);
+        ListTag tiendaList = new ListTag();
+        tienda.save().forEach(line -> tiendaList.add(net.minecraft.nbt.StringTag.valueOf(line)));
+        tag.put("tienda", tiendaList);
         tag.putInt("wood", wood);
         tag.putInt("stone", stone);
         tag.putInt("food", food);
@@ -325,6 +434,9 @@ public class Colony extends SavedData {
         tag.putInt("population", population);
         tag.putInt("cycle", cycleSeconds);
         tag.putLong("day", day);
+        tag.putInt("daysSurvived", daysSurvived);
+        tag.putBoolean("nocheAnunciada", nocheAnunciada);
+        tag.putLong("hitos", hitos.save());
         tag.putBoolean("unpaid", unpaid);
         ListTag ground = new ListTag();
         surveys.forEach((cell, count) -> {
@@ -349,6 +461,8 @@ public class Colony extends SavedData {
             e.putBoolean("complete", b.complete);
             e.putBoolean("renovating", b.renovating);
             e.putBoolean("infected", b.infected);
+            e.putBoolean("paused", b.paused);
+            e.putBoolean("fueled", b.fueled);
             e.putInt("biomass", b.biomass);
             e.putInt("cure", b.cure);
             e.putInt("health", b.health);
@@ -457,6 +571,16 @@ public class Colony extends SavedData {
                 .orElseThrow(() -> new IllegalStateException("Falta la estructura " + name));
     }
 
+    /** Altura de la plantilla del edificio, cacheada mientras no cambie su variante, nivel o infección. */
+    private int buildingHeight(ServerLevel level, Building b) {
+        String name = b.templateName();
+        if (!name.equals(b.heightName)) {
+            b.heightName = name;
+            b.height = template(level, name).getSize().getY();
+        }
+        return b.height;
+    }
+
     /** El suelo debe ser sólido y plano, y el espacio de encima estar libre. */
     private boolean isClear(ServerLevel level, BlockPos from, int side, int height, boolean keepPole) {
         if (!level.isLoaded(from) || !level.isLoaded(from.offset(side - 1, 0, side - 1))) return false;
@@ -534,6 +658,7 @@ public class Colony extends SavedData {
             String arms = arms(cell);
             if (!arms.equals("ns") && !arms.equals("ew")) return "Solo en tramos rectos";
             roads.put(cell, !roads.get(cell));
+            roadsVersion++;
             paintRoad(level, cell);
             setDirty();
             return "Paso peatonal actualizado";
@@ -598,6 +723,7 @@ public class Colony extends SavedData {
         if (origin != null && infestedOutside(level, from, type.size * CELL)) {
             return "Fuera de la zona segura: primero elimina los zombis cercanos";
         }
+        boolean founding = origin == null && type == BuildingType.TOWN_HALL;
         if (origin == null) origin = ground.immutable();
         for (int i = 0; i < stock.length; i++) stock[i] -= extra[i];
         setStock(stock);
@@ -607,6 +733,7 @@ public class Colony extends SavedData {
         if (type == BuildingType.ROAD) {
             Cell cell = new Cell(cx, cz);
             roads.put(cell, false);
+            roadsVersion++;
             paintRoad(level, cell);
             paintRoad(level, new Cell(cx, cz - 1));
             paintRoad(level, new Cell(cx, cz + 1));
@@ -626,6 +753,9 @@ public class Colony extends SavedData {
             }
         }
         setDirty();
+        if (founding) {
+            log(level, "Colonia fundada: Ayuntamiento en " + from.getX() + ", " + from.getY() + ", " + from.getZ());
+        }
         return "Construyendo: " + (plan == null ? type.label : plan.name());
     }
 
@@ -690,7 +820,8 @@ public class Colony extends SavedData {
         }
     }
 
-    private record Grid(List<Node> nodes, Set<Cell> covered, List<Network.Wire> wires) {}
+    private record Grid(List<Node> nodes, Set<Cell> covered, List<Network.Wire> wires,
+                        List<int[]> powerCells) {}
 
     private BlockPos poleBase(Cell c, BuildingType type) {
         BlockPos corner = corner(c.x(), c.z());
@@ -713,6 +844,7 @@ public class Colony extends SavedData {
 
     /** Parte de las fuentes y va sumando los postes que quedan al alcance. */
     private Grid grid() {
+        if (cachedGrid != null) return cachedGrid;
         List<Node> nodes = new ArrayList<>();
         List<Network.Wire> wires = new ArrayList<>();
         for (Building b : buildings) {
@@ -743,7 +875,11 @@ public class Colony extends SavedData {
                 for (int z = n.cz() - r; z < n.cz() + n.size() + r; z++) covered.add(new Cell(x, z));
             }
         }
-        return new Grid(nodes, covered, wires);
+        List<int[]> powerCells = new ArrayList<>(covered.size());
+        for (Cell c : covered) powerCells.add(new int[] {c.x(), c.z()});
+        Grid grid = new Grid(nodes, covered, wires, powerCells);
+        cachedGrid = grid;
+        return grid;
     }
 
     /** Nodo energizado más cercano al que llega el cable, o null. */
@@ -821,6 +957,17 @@ public class Colony extends SavedData {
         return cells;
     }
 
+    /** Paquete de calles reutilizado mientras no cambien (se invalida con roadsVersion). */
+    private Network.Roads roadsPacket() {
+        if (roadsBuiltVersion != roadsVersion) {
+            List<int[]> cells = new ArrayList<>(roads.size());
+            for (Cell c : roads.keySet()) cells.add(new int[] {c.x(), c.z()});
+            roadsCache = new Network.Roads(cells);
+            roadsBuiltVersion = roadsVersion;
+        }
+        return roadsCache;
+    }
+
     /** El bloque a golpear si ahí hay un edificio en pie que corta el paso, o null. */
     BlockPos solidAt(int x, int z) {
         if (origin == null) return null;
@@ -831,7 +978,7 @@ public class Colony extends SavedData {
 
     /** Ballestas activas; en la y va el nivel. */
     List<BlockPos> ballistas() {
-        if (origin == null || blackout()) return List.of();
+        if (origin == null || !essentialPower()) return List.of();
         return buildings.stream().filter(b -> b.type == BuildingType.BALLISTA && b.usable() && b.complete)
                 .map(b -> corner(b.cx, b.cz).offset(CELL / 2, 0, CELL / 2).atY(b.level)).toList();
     }
@@ -944,31 +1091,62 @@ public class Colony extends SavedData {
         }
     }
 
-    int cargoStored(BlockPos pos, int resource) {
+    /** Unidades que la ciudad conserva aunque un muelle con redstone esté entregando. */
+    private static final int CARGO_RESERVE = 100;
+
+    int cargoStored(BlockPos pos, int resource, boolean powered) {
         Building b = depotAt(pos);
-        return b == null || !remote(b) ? 0 : transit.available(new Transit.Cell(b.cx, b.cz), resource);
+        if (b == null) return 0;
+        if (remote(b)) return transit.available(new Transit.Cell(b.cx, b.cz), resource);
+        return powered ? Math.max(0, stock()[resource] - CARGO_RESERVE) : 0;
     }
 
     void cargoTake(BlockPos pos, int resource, int amount) {
         Building b = depotAt(pos);
         if (b == null) return;
-        transit.take(new Transit.Cell(b.cx, b.cz), resource, amount);
+        if (remote(b)) {
+            transit.take(new Transit.Cell(b.cx, b.cz), resource, amount);
+        } else {
+            int[] stock = stock();
+            stock[resource] = Math.max(0, stock[resource] - amount);
+            setStock(stock);
+        }
         setDirty();
     }
 
     /** what: 0 cambia el recurso, 1 la cantidad, 2 reinicia el envío. */
-    void setCargo(int cx, int cz, int what) {
+    void setCargo(ServerLevel level, int cx, int cz, int what) {
         if (buildings.stream().noneMatch(b -> b.cx == cx && b.cz == cz && b.type == BuildingType.DEPOSIT)) return;
         int[] order = transit.order(new Transit.Cell(cx, cz));
         if (what == 0) order[0] = order[0] + 1 >= Economy.Resource.values().length ? -1 : order[0] + 1;
         else if (what == 1) order[1] = (order[1] + 1) % Transit.AMOUNTS.length;
         order[2] = 0;
         setDirty();
-        sendCargo();
+        sendCargo(onlineIds(level));
+    }
+
+    private static List<UUID> onlineIds(ServerLevel level) {
+        List<ServerPlayer> players = level.getServer().getPlayerList().getPlayers();
+        List<UUID> ids = new ArrayList<>(players.size());
+        for (ServerPlayer p : players) ids.add(p.getUUID());
+        return ids;
+    }
+
+    /** Fuerza el próximo estado completo tras un alta o baja de jugador. */
+    private void invalidateSync() {
+        buildingsGate.invalidate();
+        roadsGate.invalidate();
+        tunnelsGate.invalidate();
+        cargoGate.invalidate();
+        syncGate.invalidate();
+        powerGate.invalidate();
+        econGate.invalidate();
+        progressGate.invalidate();
     }
 
     /** Por depósito: x, z, remoto, recurso, cantidad pedida, entregado y las reservas. */
-    private void sendCargo() {
+    private void sendCargo(List<UUID> online) {
+        if (online.isEmpty()) return;
         List<int[]> list = new ArrayList<>();
         for (Building b : buildings) {
             if (b.type != BuildingType.DEPOSIT) continue;
@@ -984,13 +1162,14 @@ public class Colony extends SavedData {
             System.arraycopy(stock, 0, info, 6, stock.length);
             list.add(info);
         }
-        PacketDistributor.sendToAllPlayers(new Network.Cargo(list));
+        Network.Cargo cargo = new Network.Cargo(list);
+        if (cargoGate.shouldSend(cargo)) PacketDistributor.sendToAllPlayers(cargo);
     }
 
     /** Devuelve cuánto se aceptó. El tope es el almacén base más el de los depósitos. */
     int cargoAdd(BlockPos pos, int resource, int amount, boolean simulate) {
         Building b = depotAt(pos);
-        if (b == null || remote(b)) return 0;
+        if (b == null || remote(b) || survivalStock != null) return 0; // en creativo no se traga objetos
         int[] stock = stock();
         int cap = storageCap();
         boolean gold = resource == Economy.Resource.GOLD.ordinal();
@@ -1010,27 +1189,32 @@ public class Colony extends SavedData {
     }
 
     private int demand() {
-        return buildings.stream().filter(Building::usable).mapToInt(b -> b.type.energyUse() * b.level).sum();
+        ensureStats();
+        return cachedDemand;
     }
 
     private int generation() {
-        int total = buildings.stream().anyMatch(b -> b.type == BuildingType.TOWN_HALL && !b.infected)
-                ? TOWN_HALL_OUTPUT : 0;
-        for (Building b : buildings) {
-            if (!b.usable()) continue;
-            if (b.type == BuildingType.MILL) total += 30 * b.level;
-            if (b.type == BuildingType.PLANT) total += PLANT_OUTPUT * b.level;
-            }
-        return total + coalPower;
+        ensureStats();
+        return cachedGeneration + coalPower;
     }
 
     private int storage() {
-        return BASE_STORAGE + PLANT_STORAGE * (int) buildings.stream()
-                .filter(b -> b.type == BuildingType.PLANT && b.usable()).count();
+        ensureStats();
+        return cachedStorage;
     }
 
     private boolean blackout() {
         return energy <= 0 && demand() > generation();
+    }
+
+    private boolean hasFueledPlant() {
+        ensureStats();
+        return cachedFueledPlant;
+    }
+
+    /** Radar, ballestas y torretas automáticas siguen en servicio durante un apagón si hay planta sobrealimentada. */
+    private boolean essentialPower() {
+        return Lategame.essentialPowered(blackout(), hasFueledPlant());
     }
 
     /** FE que entra por la acometida de una planta. */
@@ -1124,6 +1308,7 @@ public class Colony extends SavedData {
         wood -= BuildingType.GATE.wood;
         stone -= BuildingType.GATE.stone;
         roads.remove(cell);
+        roadsVersion++;
         addGate(level, cell.x(), cell.z(), alongZ ? "ew" : "ns", 1, null,
                 cost(BuildingType.GATE.wood, BuildingType.GATE.stone, null));
         return "Construyendo: Puerta";
@@ -1145,6 +1330,11 @@ public class Colony extends SavedData {
 
     private String toggleGate(ServerLevel level, BlockPos clicked) {
         Building b = at(clicked);
+        if (b != null && b.type != BuildingType.GATE && Economy.jobs(b.type) > 0) {
+            b.paused = !b.paused;
+            setDirty();
+            return b.type.label + (b.paused ? " detenido: obreros libres" : " en marcha");
+        }
         if (b == null || b.type != BuildingType.GATE) return "Selecciona una puerta";
         if (!b.usable() || !b.complete) return "La puerta no está operativa";
         b.closed = !b.closed;
@@ -1367,6 +1557,7 @@ public class Colony extends SavedData {
 
     private String demolishRoad(ServerLevel level, Cell cell) {
         roads.remove(cell);
+        roadsVersion++;
         BlockPos from = corner(cell.x(), cell.z());
         for (int[] column : LAMP_COLUMNS) {
             for (int y = 6; y >= 1; y--) Blast.remove(level, from.offset(column[0], y, column[1]));
@@ -1457,6 +1648,9 @@ public class Colony extends SavedData {
     public boolean damage(ServerLevel level, BlockPos pos, int amount) {
         Building b = at(pos);
         if (b == null || b.type == BuildingType.RUNWAY || b.health <= 0 || amount <= 0) return false;
+        if (b.type == BuildingType.BUNKER && b.usable()) {
+            amount = Lategame.bunkerDamageTaken(amount, b.level); // T39: hormigón armado
+        }
         int healthBefore = b.health;
         if (b.type.isDefensive() || b.type == BuildingType.TOWN_HALL) { // una alarma cada 3 minutos por sitio
             String place = b.type.label + " " + where(b);
@@ -1478,7 +1672,10 @@ public class Colony extends SavedData {
                 BlockPos at = corner(b.cx, b.cz).offset(CELL / 2, 2, CELL / 2);
                 CombatFx.send(level, CombatFx.Kind.COLLAPSE, at, Block.getId(Blocks.STONE_BRICKS.defaultBlockState()));
                 collapse(level, b);
-                if (townHallLost) AvisosVoz.derrota(level);
+                if (townHallLost) {
+                    AvisosVoz.derrota(level);
+                    log(level, "Derrota: el Ayuntamiento fue destruido");
+                }
                 return true;
             }
         }
@@ -1490,12 +1687,10 @@ public class Colony extends SavedData {
             b.cure = 0;
             startRenovation(b);
             NeoForge.EVENT_BUS.post(new StructureInfectedEvent(level, corner(b.cx, b.cz), b.type));
-            // Sus residentes y trabajadores pasan a la horda.
-            int turned = Math.min(population, b.type.housing * b.level) + Economy.jobs(b.type);
-            if (turned > 0 && level.getDifficulty() != net.minecraft.world.Difficulty.PEACEFUL
+            // Sus residentes y trabajadores pasan a la horda como zombis reales fuera del edificio.
+            if (level.getDifficulty() != net.minecraft.world.Difficulty.PEACEFUL
                     && FronteraHorde.isFrontera(level)) {
-                FronteraDots.get(level).outbreak(corner(b.cx, b.cz), b.type.size * CELL, turned);
-                log(turned + " infectados salieron de " + b.type.label);
+                turnOccupants(level, b);
             }
         }
         // Efectos: en el punto del golpe y, si cae o se infecta, en el centro del edificio.
@@ -1509,7 +1704,11 @@ public class Colony extends SavedData {
             CombatFx.send(level, CombatFx.Kind.STRUCTURE_HIT, pos.above(2), Block.getId(material));
         }
         refresh(level, b);
-        if (townHallLost) AvisosVoz.derrota(level);
+        if (townHallLost) {
+            AvisosVoz.derrota(level);
+            log(level, b.infected && b.health > 0 ? "Derrota: el Ayuntamiento cayó infectado"
+                    : "Derrota: el Ayuntamiento fue destruido");
+        }
         setDirty();
         return true;
     }
@@ -1900,6 +2099,7 @@ public class Colony extends SavedData {
 
     /** Pasa materiales del inventario a los recursos globales. */
     public String deposit(ServerPlayer player) {
+        if (survivalStock != null) return "Recursos ilimitados (creativo): no hace falta depositar";
         if (buildings.stream().noneMatch(b -> b.type == BuildingType.DEPOSIT && b.usable())) {
             return "Necesitas un Depósito terminado";
         }
@@ -1923,19 +2123,57 @@ public class Colony extends SavedData {
     }
 
     private int housing() {
-        return buildings.stream().filter(Building::usable).mapToInt(b -> b.type.housing * b.level).sum()
-                + rescued;
+        ensureStats();
+        return cachedHousing + rescued;
+    }
+
+    /** Recalcula una sola vez los agregados de edificios hasta que algo los modifique (setDirty). */
+    private void ensureStats() {
+        if (statsValid) return;
+        int housing = 0, demand = 0, generation = 0, storage = BASE_STORAGE;
+        boolean hall = false, fueledPlant = false;
+        for (Building b : buildings) {
+            if (b.type == BuildingType.TOWN_HALL && !b.infected) hall = true;
+            if (!b.usable()) continue;
+            housing += b.type.housing * b.level;
+            demand += b.type.energyUse() * b.level;
+            if (b.type == BuildingType.MILL) generation += 30 * b.level;
+            if (b.type == BuildingType.PLANT) {
+                generation += Lategame.plantOutput(b.level, b.fueled);
+                storage += PLANT_STORAGE;
+                if (b.fueled) fueledPlant = true;
+            }
+        }
+        if (hall) generation += TOWN_HALL_OUTPUT;
+        cachedHousing = housing;
+        cachedDemand = demand;
+        cachedGeneration = generation;
+        cachedStorage = storage;
+        cachedFueledPlant = fueledPlant;
+        statsValid = true;
     }
 
     public void tick(ServerLevel level) {
         rescued = Ruins.get(level).rescued();
+        clockTime = level.getDayTime();
         timer++;
-        if (timer % 20 == 0) {
-            advanceResearch();
-            PacketDistributor.sendToAllPlayers(new TroopNet.Progress(
-                    researched, studying == null ? -1 : studying.ordinal(), Services.studiedSeconds(studiedPoints)));
+        boolean second = timer % 20 == 0;
+        List<UUID> online = List.of();
+        if (second) {
+            online = onlineIds(level);
+            if (syncAudience.update(online)) invalidateSync();
         }
-        if (timer % 20 == 0 && origin != null) {
+        creativeTick(level);
+        if (second) {
+            advanceResearch(level);
+            if (!online.isEmpty()) {
+                TroopNet.Progress progress = new TroopNet.Progress(
+                        survivalStock != null ? -1L : researched, studying == null ? -1 : studying.ordinal(),
+                        Services.studiedSeconds(studiedPoints));
+                if (progressGate.shouldSend(progress)) PacketDistributor.sendToAllPlayers(progress);
+            }
+        }
+        if (second && origin != null) {
             for (Building b : List.copyOf(buildings)) {
                 if (!b.type.hasDefense() && b.health <= 0 && level.isLoaded(corner(b.cx, b.cz))) collapse(level, b);
             }
@@ -1945,25 +2183,31 @@ public class Colony extends SavedData {
             clearStep(level);
         }
         if (timer % 4 == 0) demolishStep(level);
-        if (timer % 20 == 0) sendWorkers(level);
+        if (second) sendWorkers(level);
         if (timer % 100 == 0 && origin != null) appointOfficials(level);
-        if (timer % 20 == 0 && origin != null) {
-            PacketDistributor.sendToAllPlayers(new Network.Tunnels(tunnelCells()));
-            sendCargo();
+        if (second && origin != null && !online.isEmpty()) {
+            Network.Tunnels tunnels = new Network.Tunnels(tunnelCells());
+            if (tunnelsGate.shouldSend(tunnels)) PacketDistributor.sendToAllPlayers(tunnels);
+            sendCargo(online);
         }
         if (timer % 40 == 0) AiService.sync(level.getServer());
-        if (timer % 20 == 0) {
+        if (second) {
             besiege(level);
             purgeTick(level);
             boolean dark = blackout();
             energy = (int) Math.max(0, Math.min(storage(), energy + 20L * (generation() - demand())));
             if (!dark && blackout()) log("Apagón");
-            Grid grid = grid();
-            PacketDistributor.sendToAllPlayers(new Network.Power(energy, storage(), generation(), demand(),
-                    grid.covered().stream().map(c -> new int[] {c.x(), c.z()}).toList(), grid.wires()));
+            if (!online.isEmpty()) {
+                Grid grid = grid();
+                Network.Power power = new Network.Power(energy, storage(), generation(), demand(),
+                        grid.powerCells(), grid.wires());
+                if (powerGate.shouldSend(power)) PacketDistributor.sendToAllPlayers(power);
+            }
         }
-        if (timer % 20 == 0) {
-            buildings.stream().filter(b -> b.complete || b.renovating).forEach(b -> refresh(level, b));
+        if (second) {
+            for (Building b : buildings) {
+                if (b.complete || b.renovating) refresh(level, b);
+            }
         }
         // La población es un número; solo unos pocos civiles se ven, para ahorrar recursos.
         if (timer % 100 == 0 && origin != null) {
@@ -1973,24 +2217,59 @@ public class Colony extends SavedData {
             if (civils.size() < Math.min(population, Economy.MAX_VISIBLE_CIVILS)) spawnCivil(level);
             setDirty();
         }
-        if (timer % 20 == 0 && origin != null) economyTick(level);
-        if (timer % 20 == 0 && origin != null) trainTick(level);
+        if (second && origin != null) economyTick(level, online);
+        if (second && origin != null) trainTick(level);
+        if (second && origin != null) checkHitos(level);
+        if (second && origin != null) checkPrimeraNoche(level);
         if (timer % 40 == 0) shoot(level);
         if (timer % 10 == 0 && origin != null) defenses.tick(level, emplacements(), this::pay);
-        if (timer % 20 == 0) {
-            PacketDistributor.sendToAllPlayers(new Network.Buildings(buildings.stream()
-                    .map(b -> new Network.Info(b.type.ordinal(), b.cx, b.cz, b.level,
-                            template(level, b.templateName()).getSize().getY(),
-                            b.defense, b.maxDefense(), b.health, b.maxHealth(), b.complete, b.infected))
-                    .toList()));
-            PacketDistributor.sendToAllPlayers(new Network.Roads(roads.keySet().stream()
-                    .map(c -> new int[] {c.x(), c.z()}).toList()));
-            PacketDistributor.sendToAllPlayers(new Network.Sync(wood, stone, food, gold,
-                    population, housing(), origin != null, origin == null ? BlockPos.ZERO : origin));
+        if (second && !online.isEmpty()) {
+            List<Network.Info> infos = new ArrayList<>(buildings.size());
+            for (Building b : buildings) {
+                infos.add(new Network.Info(b.type.ordinal(), b.cx, b.cz, b.level,
+                        buildingHeight(level, b),
+                        b.defense, b.maxDefense(), b.health, b.maxHealth(), b.complete, b.infected, b.paused));
+            }
+            Network.Buildings buildingsPacket = new Network.Buildings(infos);
+            if (buildingsGate.shouldSend(buildingsPacket)) PacketDistributor.sendToAllPlayers(buildingsPacket);
+            Network.Roads roadsPacket = roadsPacket();
+            if (roadsGate.shouldSend(roadsPacket)) PacketDistributor.sendToAllPlayers(roadsPacket);
+            Network.Sync sync = new Network.Sync(wood, stone, food, gold,
+                    population, housing(), origin != null, origin == null ? BlockPos.ZERO : origin);
+            if (syncGate.shouldSend(sync)) PacketDistributor.sendToAllPlayers(sync);
         }
     }
 
     // ---------- Economía ----------
+    /** Con un jugador en creativo: recursos y energía sin límite. Al salir vuelven las reservas de antes. */
+    private void creativeTick(ServerLevel level) {
+        boolean creative = false;
+        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+            if (player.isCreative()) {
+                creative = true;
+                break;
+            }
+        }
+        if (creative) {
+            if (survivalStock == null) {
+                survivalStock = stock();
+                setDirty();
+            }
+            fillCreative();
+            energy = storage();
+        } else if (survivalStock != null) {
+            setStock(survivalStock);
+            survivalStock = null;
+            setDirty();
+        }
+    }
+
+    private void fillCreative() {
+        int[] full = new int[Economy.Resource.values().length];
+        java.util.Arrays.fill(full, CREATIVE_STOCK);
+        setStock(full);
+    }
+
     private int[] stock() {
         return new int[] {wood, stone, food, gold, iron, coal, copper, diamond};
     }
@@ -2038,35 +2317,63 @@ public class Colony extends SavedData {
                     if (count != null) for (int i = 0; i < terrain.length; i++) terrain[i] += count[i];
                 }
             }
-            units.add(new Economy.Unit(b.type, b.level, terrain));
+            units.add(new Economy.Unit(b.type, b.level, terrain, b.paused));
         }
         return units;
     }
 
     /** Se llama una vez por segundo. */
-    private void economyTick(ServerLevel level) {
+    private void economyTick(ServerLevel level, List<UUID> online) {
         // Vuelve a medir un módulo por segundo: talar o explotar cambia la producción.
-        List<Cell> wanted = buildings.stream().filter(b -> Economy.isProducer(b.type))
-                .flatMap(b -> area(b).stream()).distinct().toList();
-        if (!wanted.isEmpty()) survey(level, wanted.get(Math.floorMod(surveyCursor++, wanted.size())));
+        Set<Cell> wanted = new java.util.LinkedHashSet<>();
+        for (Building b : buildings) {
+            if (Economy.isProducer(b.type)) wanted.addAll(area(b));
+        }
+        if (!wanted.isEmpty()) {
+            int target = Math.floorMod(surveyCursor++, wanted.size());
+            int i = 0;
+            for (Cell cell : wanted) {
+                if (i++ == target) {
+                    survey(level, cell);
+                    break;
+                }
+            }
+        }
 
         List<Building> active = buildings.stream().filter(b -> b.usable() && b.complete).toList();
+        updateMorale(level);
         int[] stock = stock();
-        Economy.Report report = Economy.cycle(units(active), population, stock, unpaid);
+        Economy.Report report = Economy.cycle(units(active), population, stock, unpaid,
+                has(Research.CAMPAIGN_LOGISTICS), doctrina, dificultad, moral, decreto);
+        boolean dark = blackout();
         int bonus = 0;
-        for (int i = 0; i < active.size(); i++) {
-            Building b = active.get(i);
-            if (b.type == BuildingType.SCHOOL && report.staffed()[i]) {
-                bonus = Math.max(bonus, Services.schoolBonus(b.level, true));
+        staffedNow.clear();
+        if (!dark) {
+            for (int i = 0; i < active.size(); i++) {
+                Building b = active.get(i);
+                if (report.staffed()[i]) {
+                    staffedNow.add(b);
+                    if (b.type == BuildingType.SCHOOL) {
+                        bonus = Math.max(bonus, Services.schoolBonus(b.level, true));
+                    }
+                }
+            }
+        } else {
+            for (int i = 0; i < active.size(); i++) {
+                if (report.staffed()[i]) staffedNow.add(active.get(i));
             }
         }
         schoolBonus = bonus;
         if (timer % (Services.HOSPITAL_PERIOD_SECONDS * 20) == 0) hospitalTick(level, active, report);
         if (++cycleSeconds >= Economy.CYCLE_SECONDS) {
             cycleSeconds = 0;
-            Economy.apply(stock, divert(active, report), report.cap());
-            reclaim(stock, report.cap());
+            int[] cycleNet = divert(active, report);
+            parteActual.sumarNeto(cycleNet);
+            Economy.apply(stock, cycleNet, report.cap());
+            if (survivalStock == null) reclaim(stock, report.cap()); // en creativo no vacía los muelles
+            fuelPlants(active, report, stock);
             setStock(stock);
+            if (survivalStock != null) fillCreative();
             setDirty();
         }
 
@@ -2080,48 +2387,203 @@ public class Colony extends SavedData {
         // Impuestos y gastos: una vez por día de Minecraft (dormir también cambia de día).
         long today = level.getDayTime() / 24000L;
         if (day >= 0 && today > day) {
-            int army = garrison.upkeep();
+            daysSurvived++;
+            int army = armyUpkeep();
             var paid = Economy.settle(gold - army, report);
             gold = stock[Economy.Resource.GOLD.ordinal()] = paid.gold();
             unpaid = paid.unpaid();
+            if (deudaBanco > 0) {
+                Civicos.Payment cuota = Civicos.repayLoan(deudaBanco, gold);
+                if (cuota.paid() > 0) {
+                    deudaBanco = cuota.debtLeft();
+                    gold = stock[Economy.Resource.GOLD.ordinal()] = cuota.goldLeft();
+                    if (deudaBanco == 0) log("Préstamo del Banco liquidado");
+                }
+            }
+            int desertores = decreto.deserters(moral, population);
+            if (desertores > 0) {
+                population -= desertores;
+                String texto = "¡Moral baja! " + desertores + (desertores == 1 ? " colono abandona" : " colonos abandonan")
+                        + " la ciudad.";
+                log(level, texto);
+                Component aviso = Component.literal(texto).withStyle(ChatFormatting.RED);
+                level.players().forEach(p -> p.displayClientMessage(aviso, false));
+            }
+            // Los impactos recientes se olvidan poco a poco con los días.
+            if (moralBajasSoldados > 0) moralBajasSoldados--;
+            if (moralBajasCiviles > 0) moralBajasCiviles--;
+            if (moralHordas > 0) moralHordas--;
+            ParteGuerra.Dia parte = parteActual.cerrar(daysSurvived, report.income(),
+                    report.expenses() + army, population, garrison.roster.size(), unpaid);
+            partes.add(parte);
+            parteActual = new ParteGuerra.Acumulador();
             if (unpaid) log("No alcanzó el oro para pagar los gastos");
-            Component message = Component.literal("Nuevo día: impuestos +" + report.income() + " oro, gastos -"
-                    + (report.expenses() + army) + (unpaid ? ". No alcanzó: producción a la mitad" : ""));
+            Component message = Component.literal(ParteGuerra.formato(parte)).withStyle(ChatFormatting.GRAY);
             level.players().forEach(p -> p.displayClientMessage(message, false));
+            diplomacyTick(level, today, stock);
+            if (tienda.asegurar(today)) setDirty();
+            setDirty();
         }
         if (day != today) {
             day = today;
             setDirty();
         }
 
-        List<Network.Yield> yields = new ArrayList<>();
-        for (int i = 0; i < active.size(); i++) {
-            Building b = active.get(i);
-                        StringBuilder text = new StringBuilder();
-            int[] out = report.output().get(i);
-            for (Economy.Resource r : Economy.Resource.values()) {
-                int v = out[r.ordinal()];
-                if (v != 0) text.append(v > 0 ? "+" : "").append(v).append(' ').append(r.label).append('\n');
+        List<Network.Yield> yields = List.of();
+        if (!online.isEmpty()) {
+            List<Network.Yield> built = new ArrayList<>(active.size());
+            for (int i = 0; i < active.size(); i++) {
+                Building b = active.get(i);
+                StringBuilder text = new StringBuilder();
+                int[] out = report.output().get(i);
+                for (Economy.Resource r : Economy.Resource.values()) {
+                    int v = out[r.ordinal()];
+                    if (v != 0) text.append(v > 0 ? "+" : "").append(v).append(' ').append(r.label).append('\n');
+                }
+                if (b.paused) text.append("Detenido");
+                else if (!report.staffed()[i]) text.append(b.type == BuildingType.COAL_PLANT ? "Sin obreros o carbón" : "Faltan obreros");
+                else if (text.isEmpty() && Economy.isProducer(b.type)) text.append("Sin recursos cerca\n");
+                if (report.taxes()[i] > 0) text.append("\n+").append(report.taxes()[i]).append(" oro/día");
+                if (report.costs()[i] > 0) text.append("\n-").append(report.costs()[i]).append(" oro/día");
+                if (b.type.housing > 0 && report.taxes()[i] == 0) text.append("\nSin habitantes");
+                if (b.type == BuildingType.SCHOOL && report.staffed()[i]) {
+                    if (dark) text.append("\nApagón: sin bono de Escuela");
+                    else text.append("\n+").append(Services.schoolBonus(b.level, true))
+                            .append("% velocidad de investigación");
+                }
+                if (b.type == BuildingType.HOSPITAL && report.staffed()[i]) {
+                    text.append("\nCura ").append(Services.hospitalHeal(b.level, true)).append(" vida cada ")
+                            .append(Services.HOSPITAL_PERIOD_SECONDS).append(" s a tropas cercanas");
+                    int triaje = Civicos.hospitalCasualtySavePercent(b.level, true, !dark);
+                    if (triaje > 0) text.append("\nTriaje: evita ").append(triaje).append("% de bajas de tropas");
+                }
+                if (b.type == BuildingType.BANK && report.staffed()[i]) {
+                    text.append("\nInterés por reservas: +")
+                            .append(Civicos.bankInterest(stock[Economy.Resource.GOLD.ordinal()], b.level))
+                            .append(" oro/día");
+                    if (deudaBanco > 0) {
+                        text.append("\nDeuda: ").append(deudaBanco).append(" oro (cuota ")
+                                .append(Civicos.loanDailyDue(deudaBanco)).append("/día)");
+                    }
+                }
+                if (b.type == BuildingType.PLANT) {
+                    if (b.fueled) {
+                        text.append("\nSobrealimentada con carbón: +")
+                                .append(Lategame.plantOutput(b.level, true)).append(" FE/t");
+                    } else if (report.staffed()[i] && !b.paused) {
+                        text.append("\nSin carbón: quema ").append(Lategame.plantFuelCost(b.level))
+                                .append(" carbón/ciclo para +").append(Lategame.plantFuelBonus(b.level))
+                                .append(" FE/t y circuitos esenciales");
+                    }
+                }
+                if (b.type == BuildingType.RADAR) {
+                    text.append("\nAlcance ").append(Lategame.radarRange(b.level)).append(" m; aviso ")
+                            .append(Lategame.radarWarningLeadSeconds(b.level)).append(" s; análisis propio ")
+                            .append(Lategame.radarPassiveScouts(b.level));
+                }
+                if (b.type == BuildingType.BUNKER) {
+                    text.append("\nProtección balística: ")
+                            .append(Lategame.bunkerDamageReductionPercent(b.level))
+                            .append("% menos daño; plazas ")
+                            .append(Lategame.bunkerSlots(b.level));
+                }
+                if (b.type == BuildingType.SHOP) {
+                    text.append("\nTienda física: stock rotatorio del día y piezas de Create");
+                    text.append("\nUsa /rtscolony tienda junto al Bazar");
+                }
+                if (b.type == BuildingType.TOWN_HALL) {
+                    text.append("\nMoral: ").append(moraleStatus());
+                    text.append("\nDoctrina: ").append(doctrineStatus());
+                    text.append("\nDecreto: ").append(decreeStatus());
+                    text.append("\nDificultad: ").append(difficultyStatus());
+                    text.append("\nDiplomacia: ").append(diplomaciaResumenCorto(Math.max(0, day)));
+                }
+                built.add(new Network.Yield(b.cx, b.cz, text.toString().strip()));
             }
-            if (!report.staffed()[i]) text.append(b.type == BuildingType.COAL_PLANT ? "Sin obreros o carbón" : "Faltan obreros");
-            else if (text.isEmpty() && Economy.isProducer(b.type)) text.append("Sin recursos cerca\n");
-            if (report.taxes()[i] > 0) text.append("\n+").append(report.taxes()[i]).append(" oro/día");
-            if (report.costs()[i] > 0) text.append("\n-").append(report.costs()[i]).append(" oro/día");
-            if (b.type.housing > 0 && report.taxes()[i] == 0) text.append("\nSin habitantes");
-            if (b.type == BuildingType.SCHOOL && report.staffed()[i]) {
-                text.append("\n+").append(Services.schoolBonus(b.level, true))
-                        .append("% velocidad de investigación");
-            }
-            if (b.type == BuildingType.HOSPITAL && report.staffed()[i]) {
-                text.append("\nCura ").append(Services.hospitalHeal(b.level, true)).append(" vida cada ")
-                        .append(Services.HOSPITAL_PERIOD_SECONDS).append(" s a tropas cercanas");
-            }
-            yields.add(new Network.Yield(b.cx, b.cz, text.toString().strip()));
+            yields = built;
         }
         if (SwBridge.available()) warfareTick(level, active, report);
-        PacketDistributor.sendToAllPlayers(new Network.Econ(stock(), report.net(), report.cap(), population,
-                report.jobs(), Economy.CYCLE_SECONDS - cycleSeconds, report.income(), report.expenses() + garrison.upkeep(),
-                DayCycle.secondsLeft(level), yields));
+        if (!online.isEmpty()) {
+            Network.Econ econ = new Network.Econ(stock, report.net(), report.cap(), population,
+                    report.jobs(), Economy.CYCLE_SECONDS - cycleSeconds, report.income(),
+                    report.expenses() + armyUpkeep(), DayCycle.secondsLeft(level), yields);
+            if (econGate.shouldSend(econ)) PacketDistributor.sendToAllPlayers(econ);
+        }
+    }
+
+    /**
+     * T39: al cerrar cada ciclo de 30 s las plantas con obreros queman carbón para sobrealimentarse.
+     * Si no alcanza el carbón, la planta vuelve a su salida base sin gastar nada.
+     */
+    private void fuelPlants(List<Building> active, Economy.Report report, int[] stock) {
+        int coalIdx = Economy.Resource.COAL.ordinal();
+        for (int i = 0; i < active.size(); i++) {
+            Building b = active.get(i);
+            if (b.type != BuildingType.PLANT) continue;
+            boolean fueled = false;
+            if (!b.paused && report.staffed()[i]) {
+                int cost = Lategame.plantFuelCost(b.level);
+                if (cost > 0 && stock[coalIdx] >= cost) {
+                    stock[coalIdx] -= cost;
+                    fueled = true;
+                }
+            }
+            b.fueled = fueled;
+        }
+    }
+
+    /** Una vez por segundo: recalcula el objetivo de moral y avisa al cruzar los umbrales épicos. */
+    private void updateMorale(ServerLevel level) {
+        int sanos = 0, danados = 0;
+        for (Building b : buildings) {
+            if (!Moral.esPublico(b.type)) continue;
+            if (b.infected || b.health <= 0) danados++;
+            else if (b.usable() && b.complete) {
+                if (b.health < b.maxHealth()) danados++;
+                else sanos++;
+            }
+        }
+        Moral.Factores factores = new Moral.Factores(food, population + garrison.roster.size(),
+                moralBajasSoldados, moralBajasCiviles, moralHordas, blackout(), poles.size(), sanos, danados);
+        int antes = moral, antesBajo = moralAvisoBajo ? 1 : 0, antesAlto = moralAvisoAlto ? 1 : 0;
+        moral = Moral.actualizar(moral, decreto.moralTarget(Moral.objetivo(factores)));
+        if (moral <= Moral.UMBRAL_AVISO_BAJO) {
+            if (!moralAvisoBajo) {
+                moralAvisoBajo = true;
+                String texto = "¡Moral en crisis! La ciudad está al límite (" + moral + "/100): "
+                        + "los trabajadores rinden menos y pueden producirse deserciones.";
+                log(level, texto);
+                Component aviso = Component.literal(texto).withStyle(ChatFormatting.RED);
+                level.players().forEach(p -> p.displayClientMessage(aviso, false));
+            }
+        } else if (moral > Moral.UMBRAL_AVISO_BAJO + 10) {
+            moralAvisoBajo = false;
+        }
+        if (moral >= Moral.UMBRAL_AVISO_ALTO) {
+            if (!moralAvisoAlto) {
+                moralAvisoAlto = true;
+                String texto = "¡La moral de la colonia alcanza lo más alto (" + moral + "/100)! "
+                        + "Producción y defensa reforzadas.";
+                log(level, texto);
+                Component aviso = Component.literal(texto).withStyle(ChatFormatting.GOLD);
+                level.players().forEach(p -> p.displayClientMessage(aviso, false));
+            }
+        } else if (moral < Moral.UMBRAL_AVISO_ALTO - 10) {
+            moralAvisoAlto = false;
+        }
+        if (moral != antes || (moralAvisoBajo ? 1 : 0) != antesBajo || (moralAvisoAlto ? 1 : 0) != antesAlto) {
+            setDirty();
+        }
+    }
+
+    /** Moral actual de la ciudad (0-100). */
+    public int morale() {
+        return moral;
+    }
+
+    /** Texto corto en español del estado de la moral, para el panel y los informes. */
+    public String moraleStatus() {
+        return Moral.estadoCompleto(moral);
     }
 
     /** Una vez cada 5 s: los Hospitales activos y con obreros curan a las tropas vivas de su entorno. */
@@ -2179,6 +2641,144 @@ public class Colony extends SavedData {
         stone += moreStone;
         food += moreFood;
         setDirty();
+    }
+
+    // ---------- Hitos de colonia ----------
+
+    /** Instantánea de los seis objetivos iniciales de la ayuda (T32), sin alterar el guardado. */
+    public Ayuda.Snapshot ayudaSnapshot() {
+        boolean hall = false, lab = false;
+        int houses = 0, producers = 0;
+        for (Building b : buildings) {
+            if (b.infected) continue;
+            if (b.type == BuildingType.TOWN_HALL) {
+                hall = true; // cuenta desde que se coloca: la colonia ya está fundada
+                continue;
+            }
+            if (!b.complete) continue;
+            switch (b.type) {
+                case HOUSE -> houses++;
+                case LABORATORY -> lab = true;
+                default -> {}
+            }
+            if (Economy.isProducer(b.type)) producers++;
+        }
+        return new Ayuda.Snapshot(hall, roads.size(), houses, producers, lab ? 1 : 0, researched != 0);
+    }
+
+    /** Instantánea pura para el Modo Historia procedimental (T33), sin alterar el guardado. */
+    public Historia.Estado historiaSnapshot() {
+        int houses = 0, producers = 0, labs = 0, banks = 0, hospitals = 0, schools = 0;
+        int walls = 0, defenses = 0, plants = 0, infected = 0;
+        boolean hall = false;
+        for (Building b : buildings) {
+            if (b.infected) infected++;
+            if (b.type == BuildingType.TOWN_HALL && !b.infected) hall = true;
+            if (!b.usable() || !b.complete) continue;
+            switch (b.type) {
+                case HOUSE -> houses++;
+                case LABORATORY -> labs++;
+                case BANK -> banks++;
+                case HOSPITAL -> hospitals++;
+                case SCHOOL -> schools++;
+                case WALL -> walls++;
+                case TOWER, POLICE, BARRACKS, SNIPER_POST, BALLISTA, MG_NEST, AIR_DEFENSE,
+                        MISSILE_SILO, TESLA_SPIRE -> defenses++;
+                case PLANT, COAL_PLANT, MILL -> plants++;
+                default -> {}
+            }
+            if (Economy.isProducer(b.type)) producers++;
+        }
+        int investigations = 0;
+        for (Research r : Research.values()) {
+            if (!r.reserved() && (researched & (1L << r.ordinal())) != 0) investigations++;
+        }
+        int humanDay = (int) Math.max(1L, Math.floorDiv(clockTime, 24000L) + 1L);
+        return new Historia.Estado(humanDay, stock(), population, garrison.roster.size(), houses, producers,
+                labs, banks, hospitals, schools, walls, defenses, plants, investigations, infected,
+                daysSurvived, hall, unpaid, blackout(), origin != null || !buildings.isEmpty());
+    }
+
+    private Hitos.Snapshot snapshotHitos() {
+        int houses = 0, labs = 0;
+        boolean bank = false, wall = false, heavy = false, vehicle = false;
+        for (Building b : buildings) {
+            if (!b.usable() || !b.complete) continue;
+            switch (b.type) {
+                case HOUSE -> houses++;
+                case LABORATORY -> labs++;
+                case BANK -> bank = true;
+                case WALL -> wall = true;
+                default -> {}
+            }
+            if (Hitos.esMaquinaPesada(b.type)) heavy = true;
+            if (b.type.isTrain()) vehicle = true;
+        }
+        return new Hitos.Snapshot(houses, labs, researched != 0, false, garrison.roster.size(), vehicle, 0,
+                bank, wall, heavy, daysSurvived);
+    }
+
+    /** Una vez por segundo: desbloquea los hitos cuyo requisito ya se cumple en la colonia. */
+    private void checkHitos(ServerLevel level) {
+        for (Hitos.Hito h : Hitos.cumplidos(snapshotHitos())) unlockHito(level, h);
+    }
+
+    /** Desbloquea un hito una sola vez, entrega su recompensa y lo anuncia en el chat. */
+    boolean unlockHito(ServerLevel level, Hitos.Hito h) {
+        if (hitos.has(h)) return false;
+        int[] stock = stock();
+        if (!hitos.unlock(h, stock, storageCap())) return false;
+        setStock(stock);
+        log(level, "Hito desbloqueado: " + h.label);
+        Component message = Component.literal(Hitos.announce(h)).withStyle(ChatFormatting.GOLD);
+        level.players().forEach(p -> p.displayClientMessage(message, false));
+        setDirty();
+        return true;
+    }
+
+    /** Aviso épico único de la primera noche de la colonia; se guarda para no repetirlo al recargar. */
+    private void checkPrimeraNoche(ServerLevel level) {
+        if (nocheAnunciada || !AvisosVoz.Reglas.esNoche(level.getDayTime())) return;
+        nocheAnunciada = true;
+        setDirty();
+        log(level, "Cae la primera noche sobre la Frontera");
+        AvisosVoz.primeraNoche(level);
+    }
+
+    /** Un nido fue exterminado; si además era una horda en marcha, cuenta como horda contenida. */
+    void nestCleared(ServerLevel level, boolean attacking) {
+        unlockHito(level, Hitos.Hito.FIRST_NEST_DESTROYED);
+        if (attacking) unlockHito(level, Hitos.Hito.FIRST_HORDE_CONTAINED);
+        moral = Math.min(Moral.MAX, moral + (attacking ? 8 : 3));
+        if (attacking && moralHordas > 0) moralHordas--;
+        log(level, attacking ? "Horda contenida: nido exterminado tras su marcha"
+                : "Nido de infectados destruido");
+        parteNido();
+    }
+
+    /** Anota un aviso de horda para el parte de guerra del día. */
+    void parteHorda() {
+        parteActual.horda();
+        moralHordas = Math.min(Moral.HORDAS_MAX, moralHordas + 1);
+        setDirty();
+    }
+
+    /** Anota un nido destruido para el parte de guerra del día. */
+    void parteNido() {
+        parteActual.nido();
+        setDirty();
+    }
+
+    /** Anota una baja propia para el parte de guerra del día y pesa en la moral reciente. */
+    public void parteBaja() {
+        parteActual.baja();
+        moralBajasSoldados = Math.min(Moral.BAJAS_SOLDADOS_MAX, moralBajasSoldados + 1);
+        setDirty();
+    }
+
+    /** Últimos partes de guerra guardados (hasta 7), del más antiguo al más reciente. */
+    public List<ParteGuerra.Dia> partesGuerra() {
+        return partes.partes();
     }
 
     private void refundAll(int[] cost) {
@@ -2283,8 +2883,10 @@ public class Colony extends SavedData {
             Strip strip = runway(b, p.runway);
             if (strip == null) return false;
             BlockPos start = strip.start();
-            return level.isLoaded(start) && SwBridge.spawnVehicle(level, p.id, start.getX() + 0.5,
+            boolean ok = level.isLoaded(start) && SwBridge.spawnVehicle(level, p.id, start.getX() + 0.5,
                     start.getY() + 1.1, start.getZ() + 0.5, strip.heading().toYRot(), b.buyer);
+            if (ok) unlockHito(level, Hitos.Hito.FIRST_VEHICLE);
+            return ok;
         }
         float yaw = switch (b.rotation) { // mirando hacia la calle
             case CLOCKWISE_90 -> 90;
@@ -2294,15 +2896,20 @@ public class Colony extends SavedData {
         };
         if (p.building == BuildingType.NAVAL_YARD) {
             BlockPos water = water(level, from.offset(side / 2, 0, side / 2));
-            return water != null && SwBridge.spawnVehicle(level, p.id, water.getX() + 0.5,
+            boolean ok = water != null && SwBridge.spawnVehicle(level, p.id, water.getX() + 0.5,
                     water.getY() + 1.0, water.getZ() + 0.5, yaw, b.buyer);
+            if (ok) unlockHito(level, Hitos.Hito.FIRST_VEHICLE);
+            return ok;
         }
         // Varios puestos en la plataforma: se usa el primero libre.
         int mid = side / 2, far = side * 2 / 3;
         for (int[] spot : new int[][] {{mid, far}, {side / 4, far}, {side * 3 / 4, far}}) {
             BlockPos at = from.offset(local(b, spot[0], spot[1]));
             if (SwBridge.spawnVehicle(level, p.id, at.getX() + 0.5, at.getY() + 1.1, at.getZ() + 0.5,
-                    yaw, b.buyer)) return true;
+                    yaw, b.buyer)) {
+                unlockHito(level, Hitos.Hito.FIRST_VEHICLE);
+                return true;
+            }
         }
         return false;
     }
@@ -2384,9 +2991,10 @@ public class Colony extends SavedData {
 
     /** Armas avanzadas con personal y energía, y vagones de guerra sobre la vía. */
     private List<Defenses.Post> emplacements() {
-        if (blackout()) return List.of();
+        if (!essentialPower()) return List.of();
         List<Building> active = buildings.stream().filter(b -> b.usable() && b.complete).toList();
-        Economy.Report report = Economy.cycle(units(active), population, stock(), unpaid);
+        Economy.Report report = Economy.cycle(units(active), population, stock(), unpaid,
+                has(Research.CAMPAIGN_LOGISTICS), doctrina, dificultad, moral, decreto);
         List<Defenses.Post> posts = new java.util.ArrayList<>();
         for (int i = 0; i < active.size(); i++) {
             Building b = active.get(i);
@@ -2418,8 +3026,9 @@ public class Colony extends SavedData {
         for (int i = 0; i < active.size(); i++) {
             Building b = active.get(i);
             if (b.type != BuildingType.BALLISTA) continue;
-            if (report == null) report = Economy.cycle(units(active), population, stock(), unpaid);
-            if (!report.staffed()[i] || blackout()) continue;
+            if (report == null) report = Economy.cycle(units(active), population, stock(), unpaid,
+                    has(Research.CAMPAIGN_LOGISTICS), doctrina, dificultad, moral, decreto);
+            if (!report.staffed()[i] || !essentialPower()) continue;
             BlockPos top = corner(b.cx, b.cz).offset(CELL / 2, 6 + b.level * 2, CELL / 2);
             if (!level.isLoaded(top)) continue;
             double range = 24 + 8 * b.level;
@@ -2437,7 +3046,8 @@ public class Colony extends SavedData {
             for (Mob m : level.getEntitiesOfClass(Mob.class, new AABB(hit, hit).inflate(radius),
                     m -> m instanceof net.minecraft.world.entity.monster.Enemy && m.isAlive()
                             && !(m instanceof RuinTargetEntity) && m.position().distanceToSqr(hit) <= radius * radius)) {
-                m.hurt(level.damageSources().generic(), (m == target ? 6.0F : 3.6F) * b.level);
+                m.hurt(level.damageSources().generic(),
+                        Moral.defensa((m == target ? 6.0F : 3.6F) * b.level, moral));
             }
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION, hit.x, hit.y + 1, hit.z,
                     3, radius / 3, 0.2, radius / 3, 0);
@@ -2466,7 +3076,382 @@ public class Colony extends SavedData {
     }
 
     private boolean has(Research r) {
-        return r == null || (researched & 1L << r.ordinal()) != 0;
+        return r == null || survivalStock != null || (researched & 1L << r.ordinal()) != 0;
+    }
+
+    /** Para efectos de juego y entidades de otros paquetes; ver {@link #has(Research)}. */
+    public boolean hasResearch(Research r) {
+        return has(r);
+    }
+
+    // ---------- Doctrina de colonia (T29) ----------
+
+    public Doctrina doctrine() {
+        return doctrina;
+    }
+
+    /** Texto corto en español del estado de la doctrina, para el panel y el comando. */
+    public String doctrineStatus() {
+        if (doctrina == Doctrina.NINGUNA) {
+            return "sin elegir (industrial, militar o científica; la primera es gratis)";
+        }
+        return doctrina.label + " — " + doctrina.description;
+    }
+
+    /** Elige o cambia la doctrina; devuelve el mensaje en español para el chat. */
+    public String setDoctrine(Doctrina next) {
+        if (next == null || next == Doctrina.NINGUNA) {
+            return "Doctrina desconocida. Usa industrial, militar o científica";
+        }
+        if (next == doctrina) {
+            return "La colonia ya sigue la doctrina " + doctrina.label + ": " + doctrina.description;
+        }
+        boolean hall = buildings.stream().anyMatch(b -> b.type == BuildingType.TOWN_HALL && b.usable());
+        if (!hall) return "Necesitas el Ayuntamiento en pie para proclamar una doctrina";
+        int cost = Doctrina.changeCost(doctrina);
+        if (cost > 0) {
+            int[] price = new int[Economy.Resource.values().length];
+            price[Economy.Resource.GOLD.ordinal()] = cost;
+            if (!pay(price)) return "Cambiar de doctrina cuesta " + cost + " oro y no alcanza";
+        }
+        Doctrina old = doctrina;
+        doctrina = next;
+        if (old == Doctrina.NINGUNA) {
+            log("Doctrina adoptada: " + next.label + " (" + next.description + ")");
+            return "Doctrina adoptada: " + next.label + " — " + next.description;
+        }
+        log("Doctrina cambiada: " + old.label + " -> " + next.label + " (coste " + cost + " oro)");
+        return "Doctrina cambiada a " + next.label + " por " + cost + " oro — " + next.description;
+    }
+
+    // ---------- Decretos cívicos del Ayuntamiento (T37) ----------
+
+    public Decreto decree() {
+        return decreto;
+    }
+
+    /** Texto corto en español del decreto activo, para el panel y el comando. */
+    public String decreeStatus() {
+        if (decreto == Decreto.NINGUNO) {
+            return "sin decreto (raciones, toque de queda o servicio cívico; el primero es gratis)";
+        }
+        return decreto.label + " — " + decreto.description;
+    }
+
+    /** Proclama o cambia el decreto cívico; requiere el Ayuntamiento en pie. */
+    public String setDecree(Decreto next) {
+        if (next == null) return "Decreto desconocido. Usa raciones, toque de queda o servicio cívico";
+        if (next == decreto) {
+            return "La colonia ya aplica el decreto " + decreto.label + ": " + decreto.description;
+        }
+        boolean hall = buildings.stream().anyMatch(b -> b.type == BuildingType.TOWN_HALL && b.usable());
+        if (!hall) return "Necesitas el Ayuntamiento en pie para proclamar un decreto";
+        int cost = Decreto.changeCost(decreto);
+        if (cost > 0) {
+            int[] price = new int[Economy.Resource.values().length];
+            price[Economy.Resource.GOLD.ordinal()] = cost;
+            if (!pay(price)) return "Cambiar de decreto cuesta " + cost + " oro y no alcanza";
+        }
+        Decreto old = decreto;
+        decreto = next;
+        setDirty();
+        if (old == Decreto.NINGUNO) {
+            log("Decreto proclamado: " + next.label + " (" + next.description + ")");
+            return "Decreto proclamado: " + next.label + " — " + next.description;
+        }
+        log("Decreto cambiado: " + old.label + " -> " + next.label + " (coste " + cost + " oro)");
+        return "Decreto cambiado a " + next.label + " por " + cost + " oro — " + next.description;
+    }
+
+    // ---------- Banco: préstamos regulados (T37) ----------
+
+    private int activeBankLevel() {
+        int best = 0;
+        for (Building b : staffedNow) {
+            if (b.type == BuildingType.BANK && !b.paused && !b.infected) best = Math.max(best, b.level);
+        }
+        return best;
+    }
+
+    public int bankDebt() {
+        return deudaBanco;
+    }
+
+    /** Estado del préstamo del Banco para el chat y el panel. */
+    public String loanStatus() {
+        int level = activeBankLevel();
+        if (deudaBanco > 0) {
+            return "Deuda con el Banco: " + deudaBanco + " oro (cuota diaria "
+                    + Civicos.loanDailyDue(deudaBanco) + " oro)";
+        }
+        if (level <= 0) return "Necesitas un Banco terminado y con obreros para pedir un préstamo";
+        return "Sin deuda. Préstamo máximo de un Banco nivel " + level + ": "
+                + Civicos.loanLimit(level) + " oro (20 % de recargo; cuota diaria de un quinto de la deuda)";
+    }
+
+    /** Pide un préstamo regulado al Banco; el oro llega al instante y se cobra por cuotas diarias. */
+    public String takeLoan(int amount) {
+        if (amount <= 0) return "Indica una cantidad positiva de oro";
+        if (deudaBanco > 0) return "Primero liquida la deuda actual: " + deudaBanco + " oro";
+        int level = activeBankLevel();
+        if (level <= 0) return "Necesitas un Banco terminado y con obreros para pedir un préstamo";
+        int max = Civicos.loanLimit(level);
+        if (amount > max) return "El Banco solo puede prestar hasta " + max + " oro";
+        int debt = Civicos.loanDebt(amount);
+        deudaBanco = debt;
+        gold += amount;
+        log("Préstamo del Banco: +" + amount + " oro (deuda " + debt + " oro)");
+        setDirty();
+        return "Préstamo concedido: +" + amount + " oro. Deuda total " + debt + " oro, cuota diaria "
+                + Civicos.loanDailyDue(debt) + " oro.";
+    }
+
+    // ---------- Hospital: triaje y recuperación de civiles (T37) ----------
+
+    private int bestStaffedHospitalLevel() {
+        int best = 0;
+        for (Building b : staffedNow) {
+            if (b.type == BuildingType.HOSPITAL && !b.paused && !b.infected) best = Math.max(best, b.level);
+        }
+        return best;
+    }
+
+    /** Porcentaje de bajas de tropas que evita el mejor Hospital con obreros y sin apagón. */
+    public int hospitalCasualtySavePercent() {
+        int level = bestStaffedHospitalLevel();
+        return Civicos.hospitalCasualtySavePercent(level, level > 0, !blackout());
+    }
+
+    /** Nivel del mejor Hospital con obreros, sin apagón y a {@code range} bloques del punto; 0 si no hay. */
+    public int hospitalRecoveryLevel(BlockPos pos, int range) {
+        if (pos == null || blackout()) return 0;
+        int best = 0;
+        double limit = (double) Math.max(0, range) * Math.max(0, range);
+        for (Building b : staffedNow) {
+            if (b.type != BuildingType.HOSPITAL || b.paused || b.infected) continue;
+            BlockPos center = corner(b.cx, b.cz).offset(b.type.size * CELL / 2, 0, b.type.size * CELL / 2);
+            if (center.distSqr(pos) <= limit) best = Math.max(best, b.level);
+        }
+        return best;
+    }
+
+    /** Intenta salvar a una tropa que iba a morir mediante el triaje del Hospital (con enfriamiento). */
+    public boolean triaje(com.ejemplo.rtscolony.army.SoldierEntity s) {
+        if (s == null || s.kind().isMachine()) return false;
+        int level = bestStaffedHospitalLevel();
+        int percent = Civicos.hospitalCasualtySavePercent(level, level > 0, !blackout());
+        if (percent <= 0) return false;
+        long now = s.level().getGameTime();
+        CompoundTag data = s.getPersistentData();
+        if (data.contains("rtscolony_triaje")
+                && now - data.getLong("rtscolony_triaje") < Civicos.HOSPITAL_TRIAGE_COOLDOWN_TICKS) {
+            return false;
+        }
+        if (!Civicos.hospitalSavesCasualty(level, true, !blackout(), s.getRandom().nextInt(100))) return false;
+        data.putLong("rtscolony_triaje", now);
+        log("Hospital: triaje salvó a " + s.kind().label);
+        return true;
+    }
+
+    // ---------- Dificultad del mundo (T31) ----------
+
+    public Dificultad difficulty() {
+        return dificultad;
+    }
+
+    /** Texto corto en español del estado de la dificultad, para el panel y el comando. */
+    public String difficultyStatus() {
+        return dificultad.label + " — " + dificultad.description;
+    }
+
+    /** Cambia la dificultad del mundo; devuelve el mensaje en español para el chat. */
+    public String setDifficulty(Dificultad next) {
+        if (next == null) return "Dificultad desconocida. Usa facil, normal o despiadado";
+        if (next == dificultad) return "La dificultad ya es " + dificultad.label + ": " + dificultad.description;
+        Dificultad old = dificultad;
+        dificultad = next;
+        log("Dificultad cambiada: " + old.label + " -> " + next.label);
+        setDirty();
+        return "Dificultad cambiada a " + next.label + " — " + next.description;
+    }
+
+    // ---------- Diplomacia y facciones rivales (T40) ----------
+
+    private boolean townHallStanding() {
+        return buildings.stream().anyMatch(b -> b.type == BuildingType.TOWN_HALL && b.usable() && !b.infected);
+    }
+
+    /** Avance diario de las relaciones, pactos y asaltos; avisa en chat y en la crónica. */
+    private void diplomacyTick(ServerLevel level, long today, int[] stock) {
+        List<Diplomacia.Evento> eventos = diplomacia.dia(today, stock);
+        setStock(stock);
+        for (Diplomacia.Evento ev : eventos) {
+            log(level, ev.texto());
+            ChatFormatting color = switch (ev.tipo()) {
+                case ASALTO -> ChatFormatting.RED;
+                case PACTO_VENCIDO -> ChatFormatting.YELLOW;
+                case AVISO_TENSION -> ChatFormatting.GOLD;
+            };
+            Component aviso = Component.literal(ev.texto()).withStyle(color);
+            level.players().forEach(p -> p.displayClientMessage(aviso, false));
+        }
+        if (!eventos.isEmpty()) setDirty();
+    }
+
+    private String diplomaciaResumenCorto(long today) {
+        List<String> parts = new ArrayList<>();
+        for (Diplomacia.Faccion f : Diplomacia.Faccion.values()) {
+            parts.add(f.label + " " + diplomacia.relacion(f) + " (" + Diplomacia.estado(diplomacia.relacion(f)).label + ")"
+                    + (diplomacia.pactoActivo(f, today) ? " [pacto]" : ""));
+        }
+        return String.join("; ", parts);
+    }
+
+    /** Líneas en español para /rtscolony diplomacia y el panel del Ayuntamiento. */
+    public List<String> diplomacyStatus(long today) {
+        List<String> out = new ArrayList<>();
+        out.add("Diplomacia de la colonia" + (townHallStanding() ? ":" : " (requiere Ayuntamiento en pie para negociar):"));
+        for (Diplomacia.Faccion f : Diplomacia.Faccion.values()) {
+            out.add(" - " + diplomacia.resumen(f, today));
+            out.add("   " + f.description);
+            out.add("   Tributo: " + Diplomacia.textoRecursos(f.tributoCoste()) + " (+"
+                    + Diplomacia.TRIBUTO_RELACION + " relación, 1/día). Pacto: "
+                    + Diplomacia.textoRecursos(f.pactoCoste()) + " (relación mínima " + Diplomacia.PACTO_RELACION_MIN
+                    + ", " + Diplomacia.PACTO_DIAS + " días).");
+            out.add("   Comercio: entregas " + Diplomacia.textoRecursos(f.comercioEntrega()) + " y recibes "
+                    + Diplomacia.textoRecursos(Diplomacia.comercioRecibe(f, diplomacia.relacion(f)))
+                    + " (1/día; bonus +" + Diplomacia.comercioBonus(diplomacia.relacion(f)) + "%).");
+        }
+        return out;
+    }
+
+    /** Ejecuta una acción diplomática ("tributo", "pacto" o "comercio") con la facción indicada. */
+    public String diplomacyAction(String action, String key, long today) {
+        Diplomacia.Faccion f = Diplomacia.Faccion.porClave(key);
+        if (f == null) return "Facción desconocida. Usa chatarreros, hermandad o vigias.";
+        if (!townHallStanding()) return "Necesitas el Ayuntamiento en pie para negociar con las facciones.";
+        int[] stock = stock();
+        Diplomacia.Resultado res = switch (action == null ? "" : action) {
+            case "tributo" -> diplomacia.tributo(f, today, stock);
+            case "pacto" -> diplomacia.pacto(f, today, stock);
+            case "comercio" -> diplomacia.comercio(f, today, stock, storageCap());
+            default -> Diplomacia.Resultado.fallo("Acción diplomática desconocida.");
+        };
+        if (!res.ok()) return res.mensaje();
+        setStock(stock);
+        setDirty();
+        log("Diplomacia: " + res.mensaje());
+        return res.mensaje();
+    }
+
+    // ---------- Tienda física de la colonia (T40) ----------
+
+    private Building nearestShop(BlockPos pos) {
+        if (pos == null) return null;
+        Building best = null;
+        double bestDist = Double.MAX_VALUE;
+        double limit = (double) Tienda.RADIO_ATENCION * Tienda.RADIO_ATENCION;
+        for (Building b : buildings) {
+            if (b.type != BuildingType.SHOP || !b.usable() || !b.complete) continue;
+            BlockPos center = corner(b.cx, b.cz).offset(b.type.size * CELL / 2, 0, b.type.size * CELL / 2);
+            double dx = center.getX() - pos.getX(), dy = center.getY() - pos.getY(), dz = center.getZ() - pos.getZ();
+            double dist = dx * dx + dy * dy + dz * dz;
+            if (dist <= limit && dist < bestDist) {
+                best = b;
+                bestDist = dist;
+            }
+        }
+        return best;
+    }
+
+    /** True si el jugador está lo bastante cerca de un Bazar terminado para que lo atiendan. */
+    public boolean nearShop(BlockPos pos) {
+        return nearestShop(pos) != null;
+    }
+
+    /** True si el bloque pulsado pertenece al lote de un Bazar terminado (mostrador físico). */
+    public boolean isShopBlock(BlockPos pos) {
+        if (pos == null || origin == null) return false;
+        for (Building b : buildings) {
+            if (b.type != BuildingType.SHOP || !b.usable() || !b.complete) continue;
+            BlockPos from = corner(b.cx, b.cz);
+            int side = b.type.size * CELL;
+            if (pos.getX() >= from.getX() && pos.getX() < from.getX() + side
+                    && pos.getZ() >= from.getZ() && pos.getZ() < from.getZ() + side
+                    && pos.getY() >= from.getY() && pos.getY() <= from.getY() + 24) return true;
+        }
+        return false;
+    }
+
+    private static final String SHOP_FAR = "Tienda de la colonia: acude en persona a un Bazar terminado (menos de "
+            + Tienda.RADIO_ATENCION + " bloques).";
+
+    /** Stock rotatorio del día y catálogo fijo de Create; exige estar junto al Bazar. */
+    public List<String> shopStatus(ServerPlayer player, long today) {
+        List<String> out = new ArrayList<>();
+        if (player == null || nearestShop(player.blockPosition()) == null) {
+            out.add(SHOP_FAR);
+            return out;
+        }
+        if (tienda.asegurar(today)) setDirty();
+        out.add("Tienda de la colonia — stock del día " + (today + 1) + ":");
+        List<Tienda.Oferta> ofertas = tienda.ofertas();
+        for (int i = 0; i < ofertas.size(); i++) {
+            Tienda.Oferta o = ofertas.get(i);
+            out.add(" " + (i + 1) + ") " + o.lote() + " x "
+                    + Economy.Resource.values()[o.resource()].label + " por " + Tienda.textoRecursos(o.cost())
+                    + " (quedan " + o.stock() + " packs)");
+        }
+        out.add("Catálogo fijo de Create (compra con /rtscolony tienda objeto <id>):");
+        for (Tienda.Objeto obj : Tienda.catalogo()) {
+            out.add(" - " + obj.id() + " (" + obj.label() + "): " + Tienda.textoRecursos(obj.cost()));
+        }
+        out.add("Para comprar una oferta: /rtscolony tienda oferta <1-" + ofertas.size() + ">.");
+        return out;
+    }
+
+    /** Compra un pack del stock rotatorio; cobra los recursos de la colonia y suma los bienes. */
+    public String shopBuyOffer(ServerPlayer player, int number, long today) {
+        if (player == null || nearestShop(player.blockPosition()) == null) return SHOP_FAR;
+        if (tienda.asegurar(today)) setDirty();
+        int[] stock = stock();
+        Tienda.Resultado res = tienda.comprarOferta(number - 1, stock, storageCap());
+        if (!res.ok()) return res.mensaje();
+        setStock(stock);
+        setDirty();
+        log("Tienda: +" + res.cantidad() + " "
+                + Economy.Resource.values()[res.resource()].label.toLowerCase(Locale.ROOT));
+        return res.mensaje();
+    }
+
+    /** Compra una pieza de Create con recursos de la colonia y la entrega al jugador. */
+    public String shopBuyObject(ServerPlayer player, String id, long today) {
+        if (player == null || nearestShop(player.blockPosition()) == null) return SHOP_FAR;
+        Tienda.Objeto obj = Tienda.objeto(id);
+        if (obj == null) {
+            return "Objeto desconocido. Usa /rtscolony tienda para ver el catálogo de Create.";
+        }
+        ResourceLocation rl = ResourceLocation.tryParse(obj.id());
+        Item item = rl == null ? null : BuiltInRegistries.ITEM.get(rl);
+        if (item == null || item == Items.AIR || !BuiltInRegistries.ITEM.getKey(item).equals(rl)) {
+            return "Falta el mod Create o el objeto " + obj.id() + " no está disponible.";
+        }
+        if (tienda.asegurar(today)) setDirty();
+        int[] stock = stock();
+        Tienda.Resultado res = tienda.comprarObjeto(id, stock);
+        if (!res.ok()) return res.mensaje();
+        setStock(stock);
+        setDirty();
+        ItemStack stack = new ItemStack(item, 1);
+        if (!player.getInventory().add(stack)) player.drop(stack, false);
+        log("Tienda: " + obj.label() + " entregado a " + player.getGameProfile().getName());
+        return res.mensaje() + " Entregado a tu inventario.";
+    }
+
+    /** Mantenimiento diario de las tropas, con Logística de campaña y la doctrina Militar si existen. */
+    private int armyUpkeep() {
+        int base = ResearchEffects.armyUpkeep(garrison.upkeep(), has(Research.CAMPAIGN_LOGISTICS));
+        return dificultad.upkeep(Doctrina.armyUpkeep(base, doctrina));
     }
 
     /** Inicia una investigación; se paga al empezar y solo avanza con un Laboratorio activo. */
@@ -2505,12 +3490,14 @@ public class Colony extends SavedData {
         return true;
     }
 
-    private void advanceResearch() {
+    private void advanceResearch(ServerLevel level) {
         if (studying == null || blackout() || !hasLab(studying)) return;
-        studiedPoints = Services.advanceStudy(studiedPoints, studying.seconds, schoolBonus);
-        if (Services.studyDone(studiedPoints, studying.seconds)) {
+        int researchBonus = Math.min(100, schoolBonus + decreto.researchBonus());
+        studiedPoints = Doctrina.advanceStudy(studiedPoints, studying.seconds, researchBonus, doctrina);
+        if (Doctrina.studyDone(studiedPoints, studying.seconds, doctrina)) {
             researched |= 1L << studying.ordinal();
-            log("Investigación lista: " + studying.label);
+            log(level, "Investigación completada: " + studying.label);
+            AvisosVoz.investigacion(level);
             studying = null;
             studiedPoints = 0;
         }
@@ -2649,7 +3636,7 @@ public class Colony extends SavedData {
                 queue.stream().map(j -> j.kind.ordinal()).toList(), queue.get(0).left)));
         List<TroopNet.Rally> points = new ArrayList<>();
         garrison.rally.forEach((site, pos) -> points.add(new TroopNet.Rally(site.cx(), site.cz(), pos.getX(), pos.getZ())));
-        PacketDistributor.sendToAllPlayers(new TroopNet.ArmyInfo(garrison.used(), armyLimit(), garrison.upkeep(),
+        PacketDistributor.sendToAllPlayers(new TroopNet.ArmyInfo(garrison.used(), armyLimit(), armyUpkeep(),
                 list, points));
     }
 
@@ -2694,7 +3681,8 @@ public class Colony extends SavedData {
         String done = java.util.Arrays.stream(Research.values()).filter(this::has)
                 .map(r -> r.label).collect(java.util.stream.Collectors.joining(", "));
         return "madera " + wood + ", piedra " + stone + ", comida " + food + ", civiles " + population
-                + "/" + housing() + (blackout() ? ", APAGÓN" : "") + ". Edificios: " + count
+                + "/" + housing() + ", moral " + moral + "/100" + (blackout() ? ", APAGÓN" : "")
+                + ". Edificios: " + count
                 + ". Investigado: " + (done.isEmpty() ? "nada" : done) + ".";
     }
 
@@ -2773,9 +3761,10 @@ public class Colony extends SavedData {
 
     /** Quienes vivían o trabajaban en un edificio destruido se levantan como zombis. */
     private void turnOccupants(ServerLevel level, Building b) {
-        int people = Math.min(population, b.type.housing * b.level + Economy.jobs(b.type));
+        int people = Math.min(population, b.type.housing * b.level + (b.paused ? 0 : Economy.jobs(b.type)));
         if (people <= 0) return;
         population -= people;
+        moralBajasCiviles = Math.min(Moral.BAJAS_CIVILES_MAX, moralBajasCiviles + people);
         BlockPos from = corner(b.cx, b.cz);
         int side = b.type.size * CELL;
         int risen = Math.min(people, MAX_RISEN);
@@ -2817,6 +3806,7 @@ public class Colony extends SavedData {
     /** Un habitante menos. */
     void lost() {
         if (population > 0) population--;
+        moralBajasCiviles = Math.min(Moral.BAJAS_CIVILES_MAX, moralBajasCiviles + 1);
         setDirty();
     }
 
@@ -2875,10 +3865,10 @@ public class Colony extends SavedData {
 
     record RadarSite(BlockPos center, int level) {}
 
-    /** El mejor radar en servicio; null si no hay o hay apagón. */
+    /** El mejor radar en servicio; null si no hay o hay apagón sin planta sobrealimentada. */
     RadarSite radar() {
-        if (blackout()) return null;
-        return buildings.stream().filter(b -> b.type == BuildingType.RADAR && b.usable())
+        if (!essentialPower()) return null;
+        return buildings.stream().filter(b -> b.type == BuildingType.RADAR && b.usable() && !b.paused)
                 .max(Comparator.comparingInt(b -> b.level))
                 .map(b -> new RadarSite(corner(b.cx, b.cz).offset(CELL / 2, 1, CELL / 2), b.level)).orElse(null);
     }
@@ -2905,11 +3895,23 @@ public class Colony extends SavedData {
         return id.equals(officials[rank - 1]);
     }
 
-    /** Anota algo digno de recordar; se guarda con el mundo. */
+    /** Anota algo digno de recordar; se guarda con el mundo y también en la crónica. */
     public void log(String text) {
         events.add("Día " + (Math.max(0, day) + 1) + ": " + text);
         while (events.size() > MAX_EVENTS) events.remove(0);
+        cronica.add(Cronica.dia(Math.floorDiv(clockTime, 24000L)), Cronica.hora(clockTime), text);
         setDirty();
+    }
+
+    /** Variante con el reloj del mundo, para eventos fuera del tick de la colonia. */
+    void log(ServerLevel level, String text) {
+        clockTime = level.getDayTime();
+        log(text);
+    }
+
+    /** Entradas de la crónica de la más antigua a la más reciente (tope de 100). */
+    public List<Cronica.Entrada> cronicaEntradas() {
+        return cronica.entradas();
     }
 
     /** Algo que el jugador pidió recordar. */
@@ -3050,7 +4052,8 @@ public class Colony extends SavedData {
     /** Estado real de la ciudad, para el alcalde. Una línea por tema. */
     public List<String> cityReport() {
         List<Building> active = buildings.stream().filter(b -> b.usable() && b.complete).toList();
-        Economy.Report report = Economy.cycle(units(active), population, stock(), unpaid);
+        Economy.Report report = Economy.cycle(units(active), population, stock(), unpaid,
+                has(Research.CAMPAIGN_LOGISTICS), doctrina, dificultad, moral, decreto);
         List<String> works = new ArrayList<>(), bad = new ArrayList<>(), idle = new ArrayList<>();
         Map<String, Integer> count = new java.util.TreeMap<>();
         for (Building b : buildings) {
@@ -3064,23 +4067,37 @@ public class Colony extends SavedData {
             if (!b.complete && !b.infected) works.add(name);
         }
         for (int i = 0; i < active.size(); i++) {
-            if (!report.staffed()[i] && Economy.jobs(active.get(i).type) > 0) idle.add(active.get(i).type.label);
+            if (!report.staffed()[i] && !active.get(i).paused && Economy.jobs(active.get(i).type) > 0) idle.add(active.get(i).type.label);
         }
         List<String> out = new ArrayList<>();
         out.add("Reservas: madera " + wood + ", piedra " + stone + ", comida " + food + ", oro " + gold + ", hierro "
                 + iron + ", carbón " + coal + ", cobre " + copper + ", diamante " + diamond + " (tope " + report.cap() + ")");
         out.add("Población " + population + " de " + housing() + " plazas; empleos " + report.jobs());
-        out.add("Economía diaria: impuestos " + report.income() + " oro, gastos " + (report.expenses() + garrison.upkeep())
+        out.add("Moral: " + moraleStatus());
+        out.add("Economía diaria: impuestos " + report.income() + " oro, gastos " + (report.expenses() + armyUpkeep())
                 + (unpaid ? ". No se pudo pagar: producción a la mitad" : ""));
         out.add("Electricidad: generación " + generation() + " FE/t, consumo " + demand() + " FE/t, reserva "
-                + energy + " de " + storage() + (blackout() ? " (APAGÓN)" : ""));
+                + energy + " de " + storage() + (blackout() ? " (APAGÓN)" : "")
+                + (hasFueledPlant() ? " (planta sobrealimentada con carbón)" : ""));
+        long bunkers = buildings.stream().filter(b -> b.type == BuildingType.BUNKER && b.usable()).count();
+        if (bunkers > 0) {
+            out.add("Búnkeres activos: " + bunkers + " (protección balística y guarnición reforzada)");
+        }
         out.add("Edificios: " + count);
         out.add("En obra: " + join(works));
         out.add("Dañados o infectados: " + join(bad));
         out.add("Parados por falta de obreros o combustible: " + join(idle));
         out.add("Investigando: " + (studying == null ? "nada"
-                : studying.label + " (" + percent(studiedPoints, studying.seconds * Services.STUDY_POINTS_PER_SECOND)
-                + "%)"));
+                : studying.label + " (" + percent(studiedPoints,
+                        Doctrina.requiredStudyPoints(studying.seconds, doctrina)) + "%)"));
+        out.add("Doctrina: " + doctrineStatus());
+        out.add("Decreto: " + decreeStatus());
+        if (deudaBanco > 0) out.add("Banco: " + loanStatus());
+        out.add("Dificultad: " + difficultyStatus());
+        out.add("Diplomacia: " + diplomaciaResumenCorto(Math.max(0, day)));
+        out.add("Tienda: " + (buildings.stream().anyMatch(b -> b.type == BuildingType.SHOP && b.usable() && b.complete)
+                ? "Bazar activo; stock del día en /rtscolony tienda junto al Bazar"
+                : "sin Bazar terminado"));
         return out;
     }
 
@@ -3093,7 +4110,8 @@ public class Colony extends SavedData {
             if (b.type == BuildingType.TOWER || b.type == BuildingType.BALLISTA || b.type == BuildingType.BARRACKS
                     || b.type == BuildingType.RIFLE_RANGE || b.type == BuildingType.POLICE || b.type == BuildingType.ARMORY
                     || b.type == BuildingType.SNIPER_POST || b.type == BuildingType.TESLA_LAB
-                    || b.type == BuildingType.TITAN_FORGE || b.type == BuildingType.KENNEL || b.type == BuildingType.WORKSHOP) {
+                    || b.type == BuildingType.TITAN_FORGE || b.type == BuildingType.KENNEL
+                    || b.type == BuildingType.WORKSHOP || b.type == BuildingType.BUNKER) {
                 posts.merge(b.type.label, 1, Integer::sum);
             }
             if (!b.type.isDefensive()) continue;

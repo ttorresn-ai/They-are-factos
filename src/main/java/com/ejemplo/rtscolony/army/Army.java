@@ -1,5 +1,6 @@
 package com.ejemplo.rtscolony.army;
 
+import com.ejemplo.rtscolony.Ordenes;
 import com.ejemplo.rtscolony.RtsColony;
 import com.ejemplo.rtscolony.UnitKind;
 import com.ejemplo.rtscolony.sbw.SwBridge;
@@ -243,6 +244,11 @@ public final class Army {
         mine(player, ids).forEach(s -> s.setPosture(value));
     }
 
+    /** Marca o desmarca a las tropas elegidas como retaguardia (mantienen puesto atrincherado). */
+    public static void rearguard(ServerPlayer player, List<UUID> ids, boolean value) {
+        mine(player, ids).forEach(s -> s.setRearguard(value));
+    }
+
     /** Altura de referencia para un destino sin cargar: la media de las tropas elegidas. */
     public static BlockPos groundFor(ServerPlayer player, List<UUID> ids, BlockPos column) {
         double y = mine(player, ids).stream().mapToDouble(SoldierEntity::getY).average().orElse(player.getY());
@@ -306,51 +312,24 @@ public final class Army {
         Vec3 forward = facing.multiply(1, 0, 1);
         forward = forward.lengthSqr() < 0.01 ? new Vec3(0, 0, 1) : forward.normalize();
         Vec3 side = new Vec3(-forward.z, 0, forward.x);
-        int width = switch (formation) {
-            case LINE -> Math.min(16, troops.size());
-            case COLUMN -> 2;
-            default -> (int) Math.ceil(Math.sqrt(troops.size() * 2.0));
-        };
-        double gap = formation == SPREAD ? 4 : 2;
         double slowest = troops.stream().mapToDouble(s -> s.getAttributeValue(
                 net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)).min().orElse(0.3);
-        // Escudos y cuerpo a cuerpo delante, tiradores detrás y apoyo al fondo.
-        List<SoldierEntity> sorted = troops.stream()
-                .sorted(java.util.Comparator.<SoldierEntity>comparingInt(s -> s.kind().role())
-                        .thenComparingDouble(SoldierEntity::range)).toList();
-        // Táctica: cada puesto ocupa sus propias filas, centradas.
-        int frontage = Math.max(4, Math.min(12, (int) Math.ceil(Math.sqrt(sorted.size() * 3.0))));
-        double[][] spots = new double[sorted.size()][];
-        double depth = 0;
-        for (int start = 0; start < sorted.size();) {
-            int end = start;
-            while (end < sorted.size() && sorted.get(end).kind().role() == sorted.get(start).kind().role()) end++;
-            for (int i = start; i < end; i += frontage) {
-                int inRow = Math.min(frontage, end - i);
-                for (int k = 0; k < inRow; k++) spots[i + k] = new double[] {(k - (inRow - 1) / 2.0) * 2, depth};
-                depth += 2;
-            }
-            depth += 1; // un hueco entre líneas
-            start = end;
+        // Cálculo puro en Ordenes: posiciones por rol, alcance y retaguardia (T35).
+        int n = troops.size();
+        int[] roles = new int[n];
+        double[] ranges = new double[n];
+        boolean[] rear = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            SoldierEntity s = troops.get(i);
+            roles[i] = s.kind().role();
+            ranges[i] = s.range();
+            rear[i] = s.rearguard();
         }
-        for (int i = 0; i < sorted.size(); i++) {
-            double right = (i % width - (Math.min(width, sorted.size()) - 1) / 2.0) * gap;
-            double back = (i / width) * gap;
-            SoldierEntity s = sorted.get(i);
-            if (formation == TACTICAL) {
-                right = spots[i][0];
-                back = spots[i][1] - (depth - 3) / 2; // el grupo queda centrado en el destino
-            } else if (formation == WEDGE) { // punta delante, cada fila una más ancha
-                int row = (int) ((Math.sqrt(8 * i + 1) - 1) / 2);
-                right = (i - row * (row + 1) / 2 - row / 2.0) * gap;
-                back = row * gap;
-            } else if (formation == CIRCLE) {
-                double angle = 2 * Math.PI * i / sorted.size();
-                double radius = Math.max(2, sorted.size() * gap / (2 * Math.PI));
-                right = Math.cos(angle) * radius;
-                back = Math.sin(angle) * radius;
-            }
-            s.orderMove(target.add(side.scale(right)).subtract(forward.scale(back)), attack, patrol, queue);
+        Ordenes.Puesto[] spots = Ordenes.formacion(formation, roles, ranges, rear);
+        for (int i = 0; i < n; i++) {
+            SoldierEntity s = troops.get(i);
+            Ordenes.Puesto p = spots[i];
+            s.orderMove(target.add(side.scale(p.lateral())).subtract(forward.scale(p.fondo())), attack, patrol, queue);
             s.pace(slowest / s.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED));
         }
     }

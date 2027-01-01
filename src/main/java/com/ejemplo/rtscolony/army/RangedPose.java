@@ -36,7 +36,7 @@ final class RangedPose {
     /** Fuerza del retroceso de cada arma, en radianes. */
     static float kick(String kind) {
         return switch (kind) {
-            case "SNIPER" -> 0.6F;
+            case "SNIPER", "CAZADOR" -> 0.6F;
             case "GRENADIER" -> 0.5F;
             case "SHOTGUN" -> 0.45F;
             case "MARSHAL" -> 0.35F;

@@ -20,27 +20,39 @@ public final class Network {
     /** Edificios conocidos por el cliente. */
     public static List<Info> buildings = List.of();
 
-    /** Aviso épico pendiente de reproducir en el cliente (lo consume UnitVoice.tickAvisos). */
-    public static VozEpica.Aviso avisoVoz;
+    /** Última vista de Misiones y Modo Historia recibida por el cliente (T34). */
+    public static Misiones.Vista misiones = Misiones.Vista.vacia();
+
+    /** Avisos épicos pendientes de reproducir en el cliente (los consume UnitVoice.tickAvisos). */
+    public static final java.util.ArrayDeque<VozEpica.Aviso> avisosVoz = new java.util.ArrayDeque<>();
+    private static final int MAX_AVISOS_VOZ = 8;
 
     public record Info(int type, int cx, int cz, int level, int height, int defense, int maxDefense,
-                       int health, int maxHealth, boolean complete, boolean infected) {
+                       int health, int maxHealth, boolean complete, boolean infected, boolean paused) {
         public BuildingType buildingType() {
             return BuildingType.values()[type];
         }
 
         private void write(RegistryFriendlyByteBuf buf) {
-            for (int v : new int[] {type, cx, cz, level, height, defense, maxDefense, health, maxHealth}) {
-                buf.writeInt(v); // las celdas pueden ser negativas
-            }
+            // Celdas pueden ser negativas; escritura directa para no crear un int[] por edificio.
+            buf.writeInt(type);
+            buf.writeInt(cx);
+            buf.writeInt(cz);
+            buf.writeInt(level);
+            buf.writeInt(height);
+            buf.writeInt(defense);
+            buf.writeInt(maxDefense);
+            buf.writeInt(health);
+            buf.writeInt(maxHealth);
             buf.writeBoolean(complete);
             buf.writeBoolean(infected);
+            buf.writeBoolean(paused);
         }
 
         private static Info read(RegistryFriendlyByteBuf buf) {
             return new Info(buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt(),
                     buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt(),
-                    buf.readBoolean(), buf.readBoolean());
+                    buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
         }
     }
 
@@ -104,6 +116,20 @@ public final class Network {
         @Override
         public Type<Power> type() {
             return TYPE;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Power p && energy == p.energy && capacity == p.capacity
+                    && generation == p.generation && demand == p.demand
+                    && SyncGate.sameCells(covered, p.covered)
+                    && java.util.Objects.equals(wires, p.wires);
+        }
+
+        @Override
+        public int hashCode() {
+            int h = java.util.Objects.hash(energy, capacity, generation, demand, wires);
+            return 31 * h + SyncGate.cellsHash(covered);
         }
     }
 
@@ -169,7 +195,8 @@ public final class Network {
         TroopNet.research = new TroopNet.Progress(0, -1, 0);
         power = new Power(0, 0, 0, 0, List.of(), List.of());
         buildings = List.of();
-        avisoVoz = null;
+        misiones = Misiones.Vista.vacia();
+        avisosVoz.clear();
         latest = new Sync(0, 0, 0, 0, 0, 0, false, BlockPos.ZERO);
     }
 
@@ -254,6 +281,16 @@ public final class Network {
         public Type<Tunnels> type() {
             return TYPE;
         }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Tunnels t && SyncGate.sameCells(cells, t.cells);
+        }
+
+        @Override
+        public int hashCode() {
+            return SyncGate.cellsHash(cells);
+        }
     }
 
     /** Estado de los depósitos para el panel RTS (ver Colony.sendCargo). */
@@ -276,6 +313,16 @@ public final class Network {
         @Override
         public Type<Cargo> type() {
             return TYPE;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Cargo c && SyncGate.sameCells(depots, c.depots);
+        }
+
+        @Override
+        public int hashCode() {
+            return SyncGate.cellsHash(depots);
         }
     }
 
@@ -320,11 +367,87 @@ public final class Network {
         public Type<Roads> type() {
             return TYPE;
         }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Roads r && SyncGate.sameCells(cells, r.cells);
+        }
+
+        @Override
+        public int hashCode() {
+            return SyncGate.cellsHash(cells);
+        }
+    }
+
+    /** Vista de Misiones y Modo Historia (T34) enviada cuando cambia o al entrar un jugador. */
+    public record MisionesSync(Misiones.Vista vista) implements CustomPacketPayload {
+        public static final Type<MisionesSync> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath(RtsColony.MODID, "misiones"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, MisionesSync> CODEC = StreamCodec.of(
+                (buf, p) -> writeVista(buf, p.vista() == null ? Misiones.Vista.vacia() : p.vista()),
+                buf -> new MisionesSync(readVista(buf)));
+
+        private static void writeVista(RegistryFriendlyByteBuf buf, Misiones.Vista v) {
+            buf.writeBoolean(v.fundada());
+            buf.writeUtf(v.arco());
+            buf.writeUtf(v.premisa());
+            buf.writeUtf(v.consejero());
+            buf.writeVarInt(v.capitulo());
+            buf.writeVarInt(v.capitulos());
+            buf.writeVarInt(v.activasMax());
+            buf.writeVarInt(v.misiones().size());
+            for (Misiones.MisionVista m : v.misiones()) {
+                buf.writeVarInt(m.id());
+                buf.writeUtf(m.titulo());
+                buf.writeUtf(m.descripcion());
+                buf.writeUtf(m.origen());
+                buf.writeUtf(m.perfil());
+                buf.writeUtf(m.recompensa());
+                buf.writeUtf(m.progreso());
+                buf.writeVarInt(m.actual());
+                buf.writeVarInt(m.total());
+                buf.writeVarInt(m.diaLimite());
+                buf.writeBoolean(m.reactiva());
+                buf.writeBoolean(m.caducada());
+            }
+            buf.writeVarInt(v.historial().size());
+            for (String h : v.historial()) buf.writeUtf(h);
+            buf.writeVarInt(v.completadas());
+            buf.writeVarInt(v.fallidas());
+            buf.writeVarInt(v.arcosCompletados());
+        }
+
+        private static Misiones.Vista readVista(RegistryFriendlyByteBuf buf) {
+            boolean fundada = buf.readBoolean();
+            String arco = buf.readUtf(), premisa = buf.readUtf(), consejero = buf.readUtf();
+            int capitulo = buf.readVarInt(), capitulos = buf.readVarInt(), activasMax = buf.readVarInt();
+            int count = Math.min(64, buf.readVarInt());
+            List<Misiones.MisionVista> misiones = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                misiones.add(new Misiones.MisionVista(buf.readVarInt(), buf.readUtf(), buf.readUtf(),
+                        buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
+                        buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                        buf.readBoolean(), buf.readBoolean()));
+            }
+            int hCount = Math.min(128, buf.readVarInt());
+            List<String> historial = new ArrayList<>(hCount);
+            for (int i = 0; i < hCount; i++) historial.add(buf.readUtf());
+            int completadas = buf.readVarInt(), fallidas = buf.readVarInt(), arcos = buf.readVarInt();
+            return new Misiones.Vista(fundada, arco, premisa, consejero, capitulo, capitulos,
+                    activasMax, misiones, completadas, fallidas, arcos, historial);
+        }
+
+        @Override
+        public Type<MisionesSync> type() {
+            return TYPE;
+        }
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         CombatFx.register(registrar);
+        registrar.playToClient(MisionesSync.TYPE, MisionesSync.CODEC,
+                (payload, context) -> context.enqueueWork(() -> misiones = payload.vista()));
         registrar.playToClient(Sync.TYPE, Sync.CODEC,
                 (payload, context) -> context.enqueueWork(() -> latest = payload));
         registrar.playToClient(Buildings.TYPE, Buildings.CODEC,
@@ -341,13 +464,15 @@ public final class Network {
         registrar.playToServer(SetCargo.TYPE, SetCargo.CODEC, (payload, context) -> context.enqueueWork(() -> {
             if (!(context.player() instanceof net.minecraft.server.level.ServerPlayer player) || player.isSpectator()
                     || player.level().dimension() != net.minecraft.world.level.Level.OVERWORLD) return;
-            Colony.get(player.serverLevel()).setCargo(payload.cx(), payload.cz(), payload.what());
+            Colony.get(player.serverLevel()).setCargo(player.serverLevel(), payload.cx(), payload.cz(), payload.what());
         }));
         registrar.playToClient(Roads.TYPE, Roads.CODEC,
                 (payload, context) -> context.enqueueWork(() -> roads = payload.cells()));
         registrar.playToClient(AvisoVoz.TYPE, AvisoVoz.CODEC, (payload, context) -> context.enqueueWork(() -> {
             VozEpica.Aviso[] todos = VozEpica.Aviso.values();
-            if (payload.aviso() >= 0 && payload.aviso() < todos.length) avisoVoz = todos[payload.aviso()];
+            if (payload.aviso() >= 0 && payload.aviso() < todos.length && avisosVoz.size() < MAX_AVISOS_VOZ) {
+                avisosVoz.add(todos[payload.aviso()]);
+            }
         }));
         TroopNet.register(registrar);
         RuinNet.register(registrar);

@@ -1,8 +1,9 @@
 package com.ejemplo.rtscolony.client;
 
+import com.ejemplo.rtscolony.MapRelief;
+import com.ejemplo.rtscolony.MapRepaint;
 import com.mojang.blaze3d.platform.NativeImage;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Arrays;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -17,23 +18,84 @@ final class MapView {
     private static final int SIZE = 256;
     private static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath("rtscolony", "mapa");
-    private static final int SEA = 63, CONTOUR = 8; // nivel del mar y bloques entre curvas de nivel
     /** Colores (ya en formato ABGR) y alturas, 16x16 por chunk. */
     private record Tile(int[] colors, int[] heights) {}
-    private static final Map<Long, Tile> CHUNKS = new HashMap<>();
+
+    /** Mapa de chunks sin boxeo de Long en cada consulta del relieve (clave = ChunkPos.asLong). */
+    private static final class TileMap {
+        private long[] keys = new long[256];
+        private Tile[] values = new Tile[256];
+        private int size;
+
+        private static int slot(long key, int mask) {
+            long h = key * 0x9E3779B97F4A7C15L;
+            h ^= h >>> 32;
+            return (int) h & mask;
+        }
+
+        Tile get(long key) {
+            int mask = keys.length - 1;
+            int i = slot(key, mask);
+            while (values[i] != null) {
+                if (keys[i] == key) return values[i];
+                i = (i + 1) & mask;
+            }
+            return null;
+        }
+
+        void put(long key, Tile value) {
+            if ((size + 1) * 10 > keys.length * 7) resize();
+            int mask = keys.length - 1;
+            int i = slot(key, mask);
+            while (values[i] != null) {
+                if (keys[i] == key) {
+                    values[i] = value;
+                    return;
+                }
+                i = (i + 1) & mask;
+            }
+            keys[i] = key;
+            values[i] = value;
+            size++;
+        }
+
+        private void resize() {
+            long[] oldKeys = keys;
+            Tile[] oldValues = values;
+            keys = new long[oldKeys.length * 2];
+            values = new Tile[oldValues.length * 2];
+            size = 0;
+            for (int i = 0; i < oldValues.length; i++) {
+                if (oldValues[i] != null) put(oldKeys[i], oldValues[i]);
+            }
+        }
+
+        void clear() {
+            Arrays.fill(values, null);
+            size = 0;
+        }
+    }
+
+    private static final TileMap CHUNKS = new TileMap();
+    private static final MapRepaint REPAINT = new MapRepaint();
     private static DynamicTexture texture;
-    private static long nextScan, nextPaint;
+    private static long nextScan;
+    private static final int[] BX = new int[SIZE];
+    private static final int[] BZ = new int[SIZE];
 
     static void clear() {
         CHUNKS.clear();
+        REPAINT.invalidate();
     }
 
     /** Recorre los chunks cargados alrededor del jugador, como mucho una vez por segundo. */
     static void scan(Minecraft mc) {
-        if (System.currentTimeMillis() < nextScan) return;
-        nextScan = System.currentTimeMillis() + 1000;
+        long now = System.currentTimeMillis();
+        if (now < nextScan) return;
+        nextScan = now + 1000;
         int radius = mc.options.getEffectiveRenderDistance();
         ChunkPos center = mc.player.chunkPosition();
+        boolean changed = false;
         for (int cx = center.x - radius; cx <= center.x + radius; cx++) {
             for (int cz = center.z - radius; cz <= center.z + radius; cz++) {
                 LevelChunk chunk = mc.level.getChunkSource().getChunkNow(cx, cz);
@@ -46,12 +108,19 @@ final class MapView {
                         pos.set(cx * 16 + x, y, cz * 16 + z);
                         int rgb = chunk.getBlockState(pos).getMapColor(mc.level, pos).col;
                         heights[z * 16 + x] = y;
-                        colors[z * 16 + x] = 0xFF000000 | (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF;
+                        colors[z * 16 + x] = MapRelief.abgr(rgb);
                     }
                 }
-                CHUNKS.put(ChunkPos.asLong(cx, cz), new Tile(colors, heights));
+                long key = ChunkPos.asLong(cx, cz);
+                Tile old = CHUNKS.get(key);
+                if (old != null && Arrays.equals(old.colors(), colors) && Arrays.equals(old.heights(), heights)) {
+                    continue; // el chunk no cambió: no invalida el mapa
+                }
+                CHUNKS.put(key, new Tile(colors, heights));
+                changed = true;
             }
         }
+        if (changed) REPAINT.markDirty();
     }
 
     /**
@@ -60,22 +129,12 @@ final class MapView {
      */
     private static int pixel(int x, int z, int step) {
         Tile tile = CHUNKS.get(ChunkPos.asLong(x >> 4, z >> 4));
-        if (tile == null) return 0xFF181818;
+        if (tile == null) return MapRelief.UNKNOWN;
         int i = (z & 15) * 16 + (x & 15), h = tile.heights()[i];
         int before = height(x - step, z - step, h);
-        double slope = (h - before) / (double) step;
-        double light = 1 + Math.max(-0.4, Math.min(0.35, slope * 0.25))
-                + Math.max(-0.2, Math.min(0.3, (h - SEA) * 0.006));
-        int level = Math.floorDiv(h, CONTOUR);
-        if (level > Math.floorDiv(height(x - step, z, h), CONTOUR)
-                || level > Math.floorDiv(height(x, z - step, h), CONTOUR)) {
-            light *= 0.7;
-        }
-        int color = tile.colors()[i], out = 0xFF000000;
-        for (int shift = 0; shift < 24; shift += 8) {
-            out |= Math.min(255, (int) ((color >> shift & 0xFF) * light)) << shift;
-        }
-        return out;
+        int west = height(x - step, z, h);
+        int north = height(x, z - step, h);
+        return MapRelief.pixelColor(tile.colors()[i], h, before, west, north, step);
     }
 
     /** Altura de una columna; si no está explorada, la que se pasa (así no inventa pendientes). */
@@ -91,21 +150,25 @@ final class MapView {
             Minecraft.getInstance().getTextureManager().register(ID, texture);
         }
         double side = Math.max(width, height);
-        if (System.currentTimeMillis() >= nextPaint) {
-            nextPaint = System.currentTimeMillis() + 50;
+        int s = (int) side;
+        if (REPAINT.shouldPaint(System.currentTimeMillis(), s, centerX, centerZ, scale)) {
             NativeImage image = texture.getPixels();
             double blocks = side / scale / SIZE; // bloques por píxel de la textura
-            int step = Math.max(1, (int) Math.round(blocks)); // distancia al vecino con el que se compara
+            int step = MapRelief.blockStep(blocks); // distancia al vecino con el que se compara
             for (int px = 0; px < SIZE; px++) {
-                int bx = (int) Math.floor(centerX + (px - SIZE / 2) * blocks);
-                for (int pz = 0; pz < SIZE; pz++) {
-                    int bz = (int) Math.floor(centerZ + (pz - SIZE / 2) * blocks);
-                    image.setPixelRGBA(px, pz, pixel(bx, bz, step));
+                BX[px] = (int) Math.floor(centerX + (px - SIZE / 2) * blocks);
+            }
+            for (int pz = 0; pz < SIZE; pz++) {
+                BZ[pz] = (int) Math.floor(centerZ + (pz - SIZE / 2) * blocks);
+            }
+            for (int pz = 0; pz < SIZE; pz++) {
+                int bz = BZ[pz];
+                for (int px = 0; px < SIZE; px++) {
+                    image.setPixelRGBA(px, pz, pixel(BX[px], bz, step));
                 }
             }
             texture.upload();
         }
-        int s = (int) side;
         graphics.blit(ID, (width - s) / 2, (height - s) / 2, s, s, 0, 0, SIZE, SIZE, SIZE, SIZE);
     }
 }

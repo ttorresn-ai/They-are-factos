@@ -3,6 +3,7 @@ package com.ejemplo.rtscolony.army;
 import com.ejemplo.rtscolony.Colony;
 import com.ejemplo.rtscolony.RtsColony;
 import com.ejemplo.rtscolony.Ruins;
+import com.ejemplo.rtscolony.RutaPatrulla;
 import com.ejemplo.rtscolony.TroopNet;
 import com.ejemplo.rtscolony.UnitKind;
 import java.util.ArrayList;
@@ -38,9 +39,10 @@ public final class VirtualArmy extends SavedData {
         UUID owner;
         UnitKind kind;
         CompoundTag entity;
-        Vec3 pos, patrolFrom;
+        Vec3 pos;
+        RutaPatrulla patrol;
         final List<Vec3> route = new ArrayList<>();
-        boolean attack, hold, moved;
+        boolean attack, hold, moved, rearguard;
         float health, maxHealth;
         int posture;
     }
@@ -96,10 +98,11 @@ public final class VirtualArmy extends SavedData {
             u.health = s.getHealth();
             u.maxHealth = s.getMaxHealth();
             u.posture = s.posture();
-            u.route.addAll(s.route());
+            u.rearguard = s.rearguard();
+            u.patrol = s.patrolRoute();
+            if (u.patrol == null) u.route.addAll(s.route());
             u.attack = s.attacking();
             u.hold = s.holding();
-            u.patrolFrom = s.patrolStart();
             u.entity = new CompoundTag();
             s.saveWithoutId(u.entity);
             units.put(s.getUUID(), u);
@@ -119,11 +122,15 @@ public final class VirtualArmy extends SavedData {
                 SoldierEntity s = build(level, u);
                 if (s == null) continue;
                 level.addFreshEntity(s);
-                s.orderStop(u.hold);
-                for (int i = 0; i < u.route.size(); i++) {
-                    s.orderMove(u.route.get(i), u.attack, u.patrolFrom != null && i == 0, i > 0);
+                s.setRearguard(u.rearguard);
+                if (u.patrol != null) {
+                    s.restorePatrol(u.patrol);
+                } else {
+                    s.orderStop(u.hold);
+                    for (int i = 0; i < u.route.size(); i++) {
+                        s.orderMove(u.route.get(i), u.attack, false, i > 0);
+                    }
                 }
-                if (u.patrolFrom != null) s.patrolStart(u.patrolFrom);
             }
             units.remove(entry.getKey());
             setDirty();
@@ -162,26 +169,28 @@ public final class VirtualArmy extends SavedData {
 
     private void simulate(ServerLevel level, UUID id, Unit u) {
         // Un segundo de marcha.
-        if (!u.hold && !u.route.isEmpty()) {
-            double speed = switch (u.kind) {
-                case SENTRY -> 2;
-                case COLOSSUS, MORTAR -> 3;
-                case SCOUT, DOG, BOMB_DOG, DRONE -> 5.5;
-                default -> 4;
-            };
-            Vec3 goal = u.route.get(0);
-            Vec3 way = goal.subtract(u.pos).multiply(1, 0, 1);
-            Vec3 next = way.length() <= speed ? new Vec3(goal.x, u.pos.y, goal.z)
-                    : u.pos.add(way.normalize().scale(speed));
-            // Los exploradores pueden adentrarse en terreno que aún no existe (señales del radar).
-            if (u.kind == UnitKind.SCOUT || generated(level, next)) {
-                u.pos = next;
-                u.moved = true;
-                if (way.length() <= speed) {
-                    u.route.remove(0);
-                    if (u.patrolFrom != null) { // ida y vuelta
-                        u.route.add(u.patrolFrom);
-                        u.patrolFrom = goal;
+        if (!u.hold) {
+            if (u.patrol != null && u.patrol.puntos().size() > 1 && u.route.isEmpty()) {
+                u.route.add(toVec(u.patrol.actual()));
+            }
+            if (!u.route.isEmpty()) {
+                double speed = switch (u.kind) {
+                    case SENTRY -> 2;
+                    case COLOSSUS, MORTAR -> 3;
+                    case SCOUT, DOG, BOMB_DOG, DRONE -> 5.5;
+                    default -> 4;
+                };
+                Vec3 goal = u.route.get(0);
+                Vec3 way = goal.subtract(u.pos).multiply(1, 0, 1);
+                Vec3 next = way.length() <= speed ? new Vec3(goal.x, u.pos.y, goal.z)
+                        : u.pos.add(way.normalize().scale(speed));
+                // Los exploradores pueden adentrarse en terreno que aún no existe (señales del radar).
+                if (u.kind == UnitKind.SCOUT || generated(level, next)) {
+                    u.pos = next;
+                    u.moved = true;
+                    if (way.length() <= speed) {
+                        u.route.remove(0);
+                        if (u.patrol != null) u.patrol = u.patrol.avanzar();
                     }
                 }
             }
@@ -201,10 +210,17 @@ public final class VirtualArmy extends SavedData {
         if (danger < 0) return;
         if (level.random.nextInt(4) == 0) u.health -= 1 + 2 * danger; // los infestados se defienden
         if (u.health <= 0) {
-            units.remove(id);
             Colony colony = Colony.get(level);
+            int triaje = colony.hospitalCasualtySavePercent();
+            if (triaje > 0 && level.random.nextInt(100) < triaje) {
+                u.health = Math.max(1F, u.maxHealth / 4F);
+                colony.log("Hospital: triaje salvó a " + u.kind.label);
+                return;
+            }
+            units.remove(id);
             colony.release(id);
             colony.log("Cayó en combate: " + u.kind.label);
+            colony.parteBaja();
             ServerPlayer owner = level.getServer().getPlayerList().getPlayer(u.owner);
             if (owner != null) owner.sendSystemMessage(Component.literal(u.kind.label + " cayó lejos de la colonia"));
         }
@@ -248,11 +264,23 @@ public final class VirtualArmy extends SavedData {
         for (int i = 0; i < list.size(); i++) {
             Unit u = list.get(i);
             Vec3 to = new Vec3(x + 0.5 + (i % width - width / 2) * 2, u.pos.y, z + 0.5 + (i / width) * 2);
-            if (!queue || mode == TroopNet.PATROL || u.patrolFrom != null) u.route.clear();
-            u.route.add(to);
-            u.attack = mode == TroopNet.ATTACK;
-            u.hold = false;
-            u.patrolFrom = mode == TroopNet.PATROL ? u.pos : null;
+            if (mode == TroopNet.PATROL) {
+                if (queue && u.patrol != null) {
+                    u.patrol = u.patrol.conPunto(puntoDe(to));
+                } else {
+                    u.route.clear();
+                    u.patrol = RutaPatrulla.crear(puntoDe(u.pos), List.of(puntoDe(to)));
+                }
+                u.attack = false;
+                u.hold = false;
+            } else {
+                boolean wasPatrol = u.patrol != null;
+                u.patrol = null;
+                if (!queue || wasPatrol || u.route.isEmpty()) u.route.clear();
+                u.route.add(to);
+                u.attack = mode == TroopNet.ATTACK;
+                u.hold = false;
+            }
         }
         setDirty();
         return list.size();
@@ -261,7 +289,7 @@ public final class VirtualArmy extends SavedData {
     public void stop(ServerPlayer player, List<UUID> ids, boolean hold) {
         for (Unit u : mine(player, ids)) {
             u.route.clear();
-            u.patrolFrom = null;
+            u.patrol = null;
             u.hold = hold;
         }
         setDirty();
@@ -270,6 +298,19 @@ public final class VirtualArmy extends SavedData {
     public void posture(ServerPlayer player, List<UUID> ids, int value) {
         mine(player, ids).forEach(u -> u.posture = Math.max(0, Math.min(2, value)));
         setDirty();
+    }
+
+    public void rearguard(ServerPlayer player, List<UUID> ids, boolean value) {
+        mine(player, ids).forEach(u -> u.rearguard = value);
+        setDirty();
+    }
+
+    private static RutaPatrulla.Punto puntoDe(Vec3 v) {
+        return new RutaPatrulla.Punto(v.x, v.y, v.z);
+    }
+
+    private static Vec3 toVec(RutaPatrulla.Punto p) {
+        return new Vec3(p.x(), p.y(), p.z());
     }
 
     public void dismiss(ServerPlayer player, List<UUID> ids) {
@@ -287,7 +328,7 @@ public final class VirtualArmy extends SavedData {
         units.forEach((id, u) -> {
             if (u.owner.equals(player.getUUID())) {
                 list.add(new TroopNet.Unit(id, u.pos.x, u.pos.y, u.pos.z, u.kind.ordinal(), u.health, u.maxHealth,
-                        STANCE, u.posture));
+                        STANCE, u.posture, u.rearguard));
             }
         });
     }
@@ -316,16 +357,25 @@ public final class VirtualArmy extends SavedData {
             e.putString("kind", u.kind.name());
             e.put("entity", u.entity);
             // pos, patrulla (si la hay) y ruta, en listas
-            ListTag pos = new ListTag(), patrol = new ListTag(), route = new ListTag();
+            ListTag pos = new ListTag(), patrol = new ListTag(), route = new ListTag(), patrolRoute = new ListTag();
             put(pos, u.pos);
-            if (u.patrolFrom != null) put(patrol, u.patrolFrom);
+            if (u.patrol != null) {
+                put(patrol, toVec(u.patrol.origen())); // compatibilidad con versiones anteriores
+                u.patrol.puntos().forEach(p -> put(patrolRoute, toVec(p)));
+            }
             u.route.forEach(v -> put(route, v));
             e.put("pos", pos);
             e.put("patrol", patrol);
+            e.put("patrolRoute", patrolRoute);
+            if (u.patrol != null) {
+                e.putInt("patrolIndex", u.patrol.indice());
+                e.putInt("patrolDir", u.patrol.sentido());
+            }
             e.put("route", route);
             e.putBoolean("attack", u.attack);
             e.putBoolean("hold", u.hold);
             e.putBoolean("moved", u.moved);
+            e.putBoolean("rearguard", u.rearguard);
             e.putFloat("health", u.health);
             e.putFloat("maxHealth", u.maxHealth);
             e.putInt("posture", u.posture);
@@ -345,11 +395,23 @@ public final class VirtualArmy extends SavedData {
             u.entity = e.getCompound("entity");
             u.pos = vec(e.getList("pos", Tag.TAG_COMPOUND).getCompound(0));
             ListTag patrol = e.getList("patrol", Tag.TAG_COMPOUND);
-            if (!patrol.isEmpty()) u.patrolFrom = vec(patrol.getCompound(0));
             for (Tag v : e.getList("route", Tag.TAG_COMPOUND)) u.route.add(vec((CompoundTag) v));
+            ListTag patrolRoute = e.getList("patrolRoute", Tag.TAG_COMPOUND);
+            if (!patrolRoute.isEmpty()) {
+                List<RutaPatrulla.Punto> pts = new ArrayList<>();
+                for (Tag v : patrolRoute) pts.add(puntoDe(vec((CompoundTag) v)));
+                u.patrol = RutaPatrulla.desdeGuardado(pts, e.getInt("patrolIndex"), e.getInt("patrolDir"));
+            } else if (!patrol.isEmpty() && !u.route.isEmpty()) {
+                // Partida anterior: ida y vuelta entre el origen y el primer destino.
+                List<RutaPatrulla.Punto> pts = new ArrayList<>();
+                for (Vec3 v : u.route) pts.add(puntoDe(v));
+                u.patrol = RutaPatrulla.crear(puntoDe(vec(patrol.getCompound(0))), pts);
+                u.route.clear();
+            }
             u.attack = e.getBoolean("attack");
             u.hold = e.getBoolean("hold");
             u.moved = e.getBoolean("moved");
+            u.rearguard = e.getBoolean("rearguard");
             u.health = e.getFloat("health");
             u.maxHealth = e.getFloat("maxHealth");
             u.posture = e.getInt("posture");

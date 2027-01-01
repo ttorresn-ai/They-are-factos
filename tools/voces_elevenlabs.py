@@ -108,9 +108,15 @@ def convertir_ogg(mp3: Path, ogg: Path) -> None:
 
 
 def evento_sounds(entry_id: str) -> str:
-    """aviso_horda_1 -> aviso.horda_1 (el prefijo aviso_ es la categoría del aviso)."""
+    """aviso_horda_1 -> aviso.horda_1; unidad_soldado_ataque -> unidad.soldado.ataque."""
     if entry_id.startswith("aviso_"):
         return "aviso." + entry_id[len("aviso_"):]
+    if entry_id.startswith("unidad_"):
+        resto = entry_id[len("unidad_"):]
+        if "_" in resto:
+            perfil, evento = resto.split("_", 1)
+            return "unidad." + perfil + "." + evento
+        return "unidad." + resto
     return "voz.extra." + entry_id
 
 

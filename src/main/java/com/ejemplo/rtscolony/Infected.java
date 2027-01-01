@@ -19,26 +19,6 @@ import net.minecraft.core.Holder;
 final class Infected {
     private Infected() {}
 
-    private enum Kind {
-        FRESH("Carne fresca", 14, 0.34, 3, 0, 0.9),
-        SLOW("Infectado", 20, 0.23, 3, 2, 1.0),
-        FAT("Gordo", 70, 0.18, 6, 4, 1.35),
-        EXECUTIVE("Ejecutivo", 40, 0.26, 4, 10, 1.05),
-        HARPY("Arpía", 24, 0.32, 4, 0, 0.95);
-
-        final String label;
-        final double health, speed, damage, armor, scale;
-
-        Kind(String label, double health, double speed, double damage, double armor, double scale) {
-            this.label = label;
-            this.health = health;
-            this.speed = speed;
-            this.damage = damage;
-            this.armor = armor;
-            this.scale = scale;
-        }
-    }
-
     /** 65% carne fresca; el resto, variantes. Con mutantszombies, además 1 de cada 10 es de ese mod. */
     static void rise(ServerLevel level, BlockPos pos) {
         FronteraHorde.allowSpawn = true; // los de dentro se levantan aunque sea en la zona segura
@@ -55,13 +35,11 @@ final class Infected {
             RuinZombies.spawn(level, pos, 0.6F);
             return;
         }
-        int roll = random.nextInt(100);
-        Kind kind = roll < 65 ? Kind.FRESH : roll < 80 ? Kind.SLOW : roll < 87 ? Kind.FAT
-                : roll < 94 ? Kind.EXECUTIVE : Kind.HARPY;
+        InfectedKind kind = InfectedKind.roll(random.nextInt(InfectedKind.totalWeight()));
         spawn(level, pos, kind);
     }
 
-    private static void spawn(ServerLevel level, BlockPos pos, Kind kind) {
+    private static void spawn(ServerLevel level, BlockPos pos, InfectedKind kind) {
         Zombie zombie = EntityType.ZOMBIE.spawn(level, pos, MobSpawnType.EVENT);
         if (zombie == null) return;
         zombie.setBaby(false);
@@ -70,7 +48,7 @@ final class Infected {
         set(zombie, Attributes.ATTACK_DAMAGE, kind.damage);
         set(zombie, Attributes.ARMOR, kind.armor);
         set(zombie, Attributes.SCALE, kind.scale);
-        if (kind == Kind.HARPY) {
+        if (kind == InfectedKind.HARPY) {
             set(zombie, Attributes.JUMP_STRENGTH, 0.95);
             set(zombie, Attributes.SAFE_FALL_DISTANCE, 12);
         }

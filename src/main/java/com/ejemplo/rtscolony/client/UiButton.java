@@ -23,11 +23,20 @@ class UiButton extends AbstractButton {
     boolean done;              // investigación terminada
     float progress = -1;       // 0..1 en la investigación en curso
     String note = "";          // segunda línea de una tarjeta
+    private String label = "";
 
     UiButton(int x, int y, int w, int h, String label, ItemStack icon, Runnable action) {
         super(x, y, w, h, Component.literal(label));
+        this.label = label;
         this.icon = icon;
         this.action = action;
+    }
+
+    /** Cambia el texto solo si de verdad cambió: evita crear Component cada cuadro. */
+    void setText(String text) {
+        if (text.equals(label)) return;
+        label = text;
+        setMessage(Component.literal(text));
     }
 
     @Override

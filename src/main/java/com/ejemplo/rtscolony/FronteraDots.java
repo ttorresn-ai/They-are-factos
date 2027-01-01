@@ -5,6 +5,7 @@ import com.ejemplo.rtscolony.army.VirtualArmy;
 import com.ejemplo.rtscolony.worldgen.FronteraField;
 import com.ejemplo.rtscolony.worldgen.FronteraPopulation;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -83,6 +84,10 @@ public final class FronteraDots extends SavedData {
     };
     private int sequence;
     private long cleared = Long.MIN_VALUE; // Ayuntamiento cuya zona segura ya se limpió
+    // Cachés de un tick: evitan repetir registros/atributos y búsquedas por cada punto.
+    private final Map<String, Double> statHealth = new HashMap<>(), statDamage = new HashMap<>(), statSpeed = new HashMap<>();
+    private final Map<String, Integer> lookCache = new HashMap<>();
+    private final DotsIndex targetIndex = new DotsIndex(SENSE);
 
     /** Punto que mira la cámara RTS de cada jugador: {x, z, hasta cuándo}. No se guarda. */
     private static final Map<UUID, long[]> WATCH = new HashMap<>();
@@ -113,13 +118,37 @@ public final class FronteraDots extends SavedData {
         return supplier.hasAttribute(attribute) ? supplier.getValue(attribute) : fallback;
     }
 
+    private void resetTickCaches() {
+        statHealth.clear();
+        statDamage.clear();
+        statSpeed.clear();
+        lookCache.clear();
+    }
+
+    private double cachedStat(String type, Holder<Attribute> attribute, double fallback) {
+        Map<String, Double> cache = attribute == Attributes.MAX_HEALTH ? statHealth
+                : attribute == Attributes.ATTACK_DAMAGE ? statDamage
+                : attribute == Attributes.MOVEMENT_SPEED ? statSpeed : null;
+        if (cache == null) return stat(type, attribute, fallback);
+        Double value = cache.get(type);
+        if (value == null) {
+            value = stat(type, attribute, fallback);
+            cache.put(type, value);
+        }
+        return value;
+    }
+
     /** Tamaño (bits altos) según el peligro y color según el tipo. */
-    private static int look(String type) {
-        double health = stat(type, Attributes.MAX_HEALTH, 20), hit = stat(type, Attributes.ATTACK_DAMAGE, 3);
-        int size = health >= 60 || hit >= 8 ? 4 : health > 24 || hit > 4 ? 3 : 2;
+    private int look(String type) {
+        Integer found = lookCache.get(type);
+        if (found != null) return found;
+        double health = cachedStat(type, Attributes.MAX_HEALTH, 20), hit = cachedStat(type, Attributes.ATTACK_DAMAGE, 3);
+        int size = DotsRules.lookSize(health, hit);
         int color = type.isEmpty() || type.equals("minecraft:zombie") ? 0xE03030
                 : COLORS[Math.floorMod(type.hashCode(), COLORS.length)];
-        return size << 24 | color;
+        int value = size << 24 | color;
+        lookCache.put(type, value);
+        return value;
     }
 
     private static final int[] COLORS = {0xFF9020, 0xFFE040, 0xC050FF, 0xFF50B0, 0x40E0D0, 0xA0E030, 0xFFFFFF};
@@ -143,6 +172,7 @@ public final class FronteraDots extends SavedData {
     /** Una vez por segundo. */
     void tick(ServerLevel level, FronteraField field, long seed, double density) {
         long now = level.getGameTime();
+        resetTickCaches();
         List<Vec3> eyes = new ArrayList<>(), troops = new ArrayList<>(), city = new ArrayList<>();
         for (ServerPlayer p : level.players()) {
             if (p.isSpectator()) continue;
@@ -153,9 +183,12 @@ public final class FronteraDots extends SavedData {
         }
         VirtualArmy.get(level).positions(null, troops);
         List<Mob> loaded = new ArrayList<>();
+        List<SoldierEntity> soldiers = new ArrayList<>();
         for (Entity e : level.getAllEntities()) {
-            if (e instanceof SoldierEntity s) troops.add(s.position());
-            else if (e instanceof Mob mob && mob.isAlive() && absorbable(mob)) loaded.add(mob);
+            if (e instanceof SoldierEntity s) {
+                troops.add(s.position());
+                if (s.isAlive()) soldiers.add(s);
+            } else if (e instanceof Mob mob && mob.isAlive() && absorbable(mob)) loaded.add(mob);
         }
         Colony.get(level).buildingCenters(city);
 
@@ -173,7 +206,7 @@ public final class FronteraDots extends SavedData {
         List<Vec3> targets = new ArrayList<>(troops);
         targets.addAll(city);
         move(level, sources, targets);
-        fight(level);
+        fight(level, soldiers);
         materialize(level, eyes);
         send(level, sources);
         sendFar(level);
@@ -188,7 +221,8 @@ public final class FronteraDots extends SavedData {
                 int cx = (int) Math.floor(s.x) >> 4, cz = (int) Math.floor(s.z) >> 4;
                 for (int dx = -r; dx <= r; dx++) {
                     for (int dz = -r; dz <= r; dz++) {
-                        if (Math.max(Math.abs(dx), Math.abs(dz)) != r || budget <= 0 || count >= MAX_DOTS
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) != r || budget <= 0
+                                || !DotsRules.canAdd(count, MAX_DOTS)
                                 || !done.add(ChunkPos.asLong(cx + dx, cz + dz))) continue;
                         budget--;
                         if (near(city, (cx + dx) * 16 + 8, (cz + dz) * 16 + 8, CITY_CLEAR)) continue;
@@ -199,7 +233,7 @@ public final class FronteraDots extends SavedData {
                             d.z = spot.z() + 0.5F;
                             var kind = RuinZombies.pick(random, spot.danger());
                             d.type = BuiltInRegistries.ENTITY_TYPE.getKey(kind).toString();
-                            d.health = (float) stat(d.type, Attributes.MAX_HEALTH, 20);
+                            d.health = (float) cachedStat(d.type, Attributes.MAX_HEALTH, 20);
                             add(d);
                         }
                     }
@@ -227,7 +261,9 @@ public final class FronteraDots extends SavedData {
         BlockPos center = colony.safeCenter();
         if (center == null || center.asLong() == cleared) return;
         cleared = center.asLong();
-        for (Dot d : byId.values().stream().filter(d -> colony.safe(d.x, d.z)).toList()) kill(level, d);
+        List<Dot> inside = new ArrayList<>();
+        for (Dot d : byId.values()) if (colony.safe(d.x, d.z)) inside.add(d);
+        for (Dot d : inside) kill(level, d);
         List<Mob> near = new ArrayList<>();
         for (Entity e : level.getAllEntities()) {
             if (e instanceof Mob mob && mob.isAlive() && absorbable(mob) && colony.safe(mob.getX(), mob.getZ())) {
@@ -334,8 +370,21 @@ public final class FronteraDots extends SavedData {
 
     /** Zombis de ruina guardados como puntos cerca de ahí: cuentan para el límite de las oleadas. */
     int ruinDots(double x, double z, double range) {
-        return (int) around(x, z, range).stream()
-                .filter(d -> d.data != null && persistent(d).getBoolean(RuinZombies.TAG)).count();
+        int n = 0;
+        double rangeSq = range * range;
+        int r = (int) Math.ceil(range / 16), cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                List<Dot> list = cells.get(ChunkPos.asLong(cx + dx, cz + dz));
+                if (list == null) continue;
+                for (Dot d : list) {
+                    double ddx = d.x - x, ddz = d.z - z;
+                    if (ddx * ddx + ddz * ddz < rangeSq
+                            && d.data != null && persistent(d).getBoolean(RuinZombies.TAG)) n++;
+                }
+            }
+        }
+        return n;
     }
 
     private static CompoundTag persistent(Dot d) {
@@ -358,9 +407,11 @@ public final class FronteraDots extends SavedData {
 
     /** Saca los puntos de nido lejos de todo jugador: vuelven a ser datos del nido. Devuelve {nido, x, z}. */
     List<int[]> retireNests(java.util.function.BiPredicate<Double, Double> far) {
-        List<Dot> gone = byId.values().stream()
-                .filter(d -> nestOf(d) != 0 && !persistent(d).getBoolean(Nests.ATTACK)
-                        && far.test((double) d.x, (double) d.z)).toList();
+        List<Dot> gone = new ArrayList<>();
+        for (Dot d : byId.values()) {
+            if (nestOf(d) != 0 && !persistent(d).getBoolean(Nests.ATTACK)
+                    && far.test((double) d.x, (double) d.z)) gone.add(d);
+        }
         List<int[]> out = new ArrayList<>();
         for (Dot d : gone) {
             out.add(new int[] {nestOf(d), (int) d.x, (int) d.z});
@@ -388,6 +439,9 @@ public final class FronteraDots extends SavedData {
         Map<BlockPos, Integer> hits = new HashMap<>(); // golpes a edificios, sumados
         List<Dot> moved = new ArrayList<>(), lost = new ArrayList<>();
         BlockPos hall = Oleadas.hall(level);
+        targetIndex.clear();
+        for (Vec3 t : targets) targetIndex.add(t.x, t.z);
+        double[] nearTarget = new double[3];
         for (var entry : cells.entrySet()) {
             ChunkPos c = new ChunkPos(entry.getKey());
             if (!near(sources, c.getMiddleBlockX(), c.getMiddleBlockZ(), ACTIVE)) continue;
@@ -420,13 +474,10 @@ public final class FronteraDots extends SavedData {
                 double tx = 0, tz = 0, best = SENSE * SENSE;
                 boolean marching = d.wave && hall != null; // solo la oleada va siempre al Ayuntamiento
                 if (marching) d.goal = hall;
-                else for (Vec3 t : targets) {
-                    double dx = t.x - d.x, dz = t.z - d.z, dist = dx * dx + dz * dz;
-                    if (dist < best) {
-                        best = dist;
-                        tx = dx;
-                        tz = dz;
-                    }
+                else if (targetIndex.nearest(d.x, d.z, SENSE, nearTarget) >= 0) {
+                    tx = nearTarget[0];
+                    tz = nearTarget[1];
+                    best = nearTarget[2];
                 }
                 if (best >= SENSE * SENSE && d.goal != null) {
                     tx = d.goal.getX() - d.x;
@@ -434,7 +485,7 @@ public final class FronteraDots extends SavedData {
                     if (!marching && tx * tx + tz * tz < 64) d.goal = null;
                 }
                 double len = Math.hypot(tx, tz);
-                double step = SPEED * stat(d.type, Attributes.MOVEMENT_SPEED, 0.23) / 0.23;
+                double step = SPEED * cachedStat(d.type, Attributes.MOVEMENT_SPEED, 0.23) / 0.23;
                 if (len < 2) { // sin objetivo (o ya encima): vagabundeo
                     if (best < 4) continue;
                     if (random.nextInt(8) == 0) {
@@ -461,7 +512,7 @@ public final class FronteraDots extends SavedData {
                 BlockPos next = colony.solidAt((int) Math.floor(x), (int) Math.floor(z));
                 if (next != null) { // un edificio o muralla corta el paso: lo golpean
                     if (level.isLoaded(next)) {
-                        hits.merge(next, (int) stat(d.type, Attributes.ATTACK_DAMAGE, 3), Integer::sum);
+                        hits.merge(next, (int) cachedStat(d.type, Attributes.ATTACK_DAMAGE, 3), Integer::sum);
                     }
                     d.stuck = 0; // golpear no es estar atascado
                     continue;
@@ -522,7 +573,8 @@ public final class FronteraDots extends SavedData {
     }
 
     private void materialize(ServerLevel level, List<Vec3> eyes) {
-        int budget = Math.min(PER_SECOND, FronteraHorde.room());
+        if (eyes.isEmpty()) return;
+        int budget = DotsRules.spawnBudget(PER_SECOND, FronteraHorde.room());
         for (var entry : cells.entrySet()) {
             if (budget <= 0) return;
             ChunkPos c = new ChunkPos(entry.getKey());
@@ -560,28 +612,61 @@ public final class FronteraDots extends SavedData {
     }
 
     boolean any(double x, double z, double range) {
-        return !around(x, z, range).isEmpty();
+        double rangeSq = range * range;
+        int r = (int) Math.ceil(range / 16), cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                List<Dot> list = cells.get(ChunkPos.asLong(cx + dx, cz + dz));
+                if (list == null) continue;
+                for (Dot d : list) {
+                    double ddx = d.x - x, ddz = d.z - z;
+                    if (ddx * ddx + ddz * ddz < rangeSq) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private List<Dot> around(double x, double z, double range) {
         List<Dot> out = new ArrayList<>();
-        int r = (int) Math.ceil(range / 16), cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
-        for (int dx = -r; dx <= r; dx++) {
-            for (int dz = -r; dz <= r; dz++) {
-                for (Dot d : cells.getOrDefault(ChunkPos.asLong(cx + dx, cz + dz), List.of())) {
-                    if ((d.x - x) * (d.x - x) + (d.z - z) * (d.z - z) < range * range) out.add(d);
-                }
-            }
-        }
+        addAround(x, z, range, out);
         return out;
     }
 
-    /** Soldados cargados y ballestas pelean contra los puntos, que no son entidades. */
-    private void fight(ServerLevel level) {
-        List<SoldierEntity> soldiers = new ArrayList<>();
-        for (Entity e : level.getAllEntities()) {
-            if (e instanceof SoldierEntity s && s.isAlive()) soldiers.add(s);
+    private void addAround(double x, double z, double range, Collection<Dot> out) {
+        double rangeSq = range * range;
+        int r = (int) Math.ceil(range / 16), cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                List<Dot> list = cells.get(ChunkPos.asLong(cx + dx, cz + dz));
+                if (list == null) continue;
+                for (Dot d : list) {
+                    double ddx = d.x - x, ddz = d.z - z;
+                    if (ddx * ddx + ddz * ddz < rangeSq) out.add(d);
+                }
+            }
         }
+    }
+
+    private int countAround(double x, double z, double range) {
+        int n = 0;
+        double rangeSq = range * range;
+        int r = (int) Math.ceil(range / 16), cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                List<Dot> list = cells.get(ChunkPos.asLong(cx + dx, cz + dz));
+                if (list == null) continue;
+                for (Dot d : list) {
+                    double ddx = d.x - x, ddz = d.z - z;
+                    if (ddx * ddx + ddz * ddz < rangeSq) n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    /** Soldados cargados y ballestas pelean contra los puntos, que no son entidades. */
+    private void fight(ServerLevel level, List<SoldierEntity> soldiers) {
         for (SoldierEntity s : soldiers) {
             var kind = s.kind();
             boolean support = kind.attack == UnitKind.Attack.HEAL || kind.attack == UnitKind.Attack.REPAIR
@@ -603,9 +688,20 @@ public final class FronteraDots extends SavedData {
             if (s.shelterPos() != null) continue; // los atrincherados disparan, pero no los muerden
             float bite = 0;
             int attackers = 0;
-            for (Dot d : around(s.getX(), s.getZ(), 2.5)) {
-                bite += (float) stat(d.type, Attributes.ATTACK_DAMAGE, 3);
-                if (++attackers == 3) break;
+            double sx = s.getX(), sz = s.getZ();
+            int r = (int) Math.ceil(2.5 / 16), cx = (int) Math.floor(sx) >> 4, cz = (int) Math.floor(sz) >> 4;
+            outer:
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    List<Dot> list = cells.get(ChunkPos.asLong(cx + dx, cz + dz));
+                    if (list == null) continue;
+                    for (Dot d : list) {
+                        double ddx = d.x - sx, ddz = d.z - sz;
+                        if (ddx * ddx + ddz * ddz >= 2.5 * 2.5) continue;
+                        bite += (float) cachedStat(d.type, Attributes.ATTACK_DAMAGE, 3);
+                        if (++attackers == 3) break outer;
+                    }
+                }
             }
             if (bite > 0) s.hurt(level.damageSources().generic(), bite);
         }
@@ -618,11 +714,19 @@ public final class FronteraDots extends SavedData {
     double[] nearest(double x, double z, double range) {
         Dot best = null;
         double near = range * range;
-        for (Dot d : around(x, z, range)) {
-            double q = (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z);
-            if (q < near) {
-                near = q;
-                best = d;
+        int r = (int) Math.ceil(range / 16), cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                List<Dot> list = cells.get(ChunkPos.asLong(cx + dx, cz + dz));
+                if (list == null) continue;
+                for (Dot d : list) {
+                    double ddx = d.x - x, ddz = d.z - z;
+                    double q = ddx * ddx + ddz * ddz;
+                    if (q < near) {
+                        near = q;
+                        best = d;
+                    }
+                }
             }
         }
         return best == null ? null : new double[] {best.x, best.z};
@@ -634,9 +738,10 @@ public final class FronteraDots extends SavedData {
         for (List<Dot> list : cells.values()) {
             if (list.isEmpty()) continue;
             Dot d = list.get(0);
-            double q = (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z);
+            double ddx = d.x - x, ddz = d.z - z;
+            double q = ddx * ddx + ddz * ddz;
             if (q < min * min || q > max * max) continue;
-            int n = around(d.x, d.z, radius).size();
+            int n = countAround(d.x, d.z, radius);
             if (best == null || n > best[2]) best = new double[] {d.x, d.z, n};
         }
         return best;
@@ -684,10 +789,10 @@ public final class FronteraDots extends SavedData {
 
     /** Una unidad virtual dispara a los puntos cercanos. Devuelve el peligro (0 a 1) o -1 si no hay. */
     public float assault(ServerLevel level, double x, double z, int dps) {
-        if (around(x, z, 16).isEmpty()) return -1;
+        if (!any(x, z, 16)) return -1;
         shoot(level, x, z, 16, dps);
         setDirty();
-        return Math.min(1, around(x, z, 4).size() / 6F);
+        return Math.min(1, countAround(x, z, 4) / 6F);
     }
 
     /** Gente que se transforma: sale por los bordes del lote. */
@@ -707,31 +812,43 @@ public final class FronteraDots extends SavedData {
 
     /** Un ruido fuerte: los puntos cercanos marchan hacia él. */
     void call(BlockPos source, double radius, int max) {
-        for (Dot d : around(source.getX(), source.getZ(), radius)) {
-            if (max-- <= 0) break;
-            d.goal = source.immutable();
+        double x = source.getX(), z = source.getZ(), rangeSq = radius * radius;
+        int r = (int) Math.ceil(radius / 16), cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
+        outer:
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                List<Dot> list = cells.get(ChunkPos.asLong(cx + dx, cz + dz));
+                if (list == null) continue;
+                for (Dot d : list) {
+                    double ddx = d.x - x, ddz = d.z - z;
+                    if (ddx * ddx + ddz * ddz >= rangeSq) continue;
+                    if (max-- <= 0) break outer;
+                    d.goal = source.immutable();
+                }
+            }
         }
         setDirty();
     }
 
     private void send(ServerLevel level, List<Vec3> sources) {
-        for (ServerPlayer p : level.players()) {
-            // Niebla de guerra: solo se ve lo que está cerca de algo propio. Sin repetidos.
-            Set<Dot> visible = new java.util.LinkedHashSet<>();
-            for (Vec3 at : sources) {
-                if (visible.size() >= MAX_SENT) break;
-                visible.addAll(around(at.x, at.z, 48));
-            }
-            int[] out = new int[visible.size() * 4];
-            int n = 0;
-            for (Dot d : visible) {
-                out[n++] = (int) d.x;
-                out[n++] = (int) d.z;
-                out[n++] = look(d.type);
-                out[n++] = d.id;
-            }
-            PacketDistributor.sendToPlayer(p, new Dots(out));
+        var players = level.players();
+        if (players.isEmpty()) return;
+        // Lo visible es igual para todos los jugadores: se calcula una vez por tick.
+        Set<Dot> visible = new java.util.LinkedHashSet<>();
+        for (Vec3 at : sources) {
+            if (visible.size() >= MAX_SENT) break;
+            addAround(at.x, at.z, 48, visible);
         }
+        int[] out = new int[visible.size() * 4];
+        int n = 0;
+        for (Dot d : visible) {
+            out[n++] = (int) d.x;
+            out[n++] = (int) d.z;
+            out[n++] = look(d.type);
+            out[n++] = d.id;
+        }
+        Dots packet = new Dots(out);
+        for (ServerPlayer p : players) PacketDistributor.sendToPlayer(p, packet);
     }
 
     /** En primera persona se mandan todos los puntos a la distancia de visión, en todas las direcciones. */
@@ -823,13 +940,19 @@ public final class FronteraDots extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         List<String> types = new ArrayList<>();
+        Map<String, Integer> typeIds = new HashMap<>();
         int[] data = new int[count * 6];
         int i = 0;
         ListTag special = new ListTag();
         List<Integer> wave = new ArrayList<>(); // cuáles son de una oleada
         for (List<Dot> list : cells.values()) {
             for (Dot d : list) {
-                if (!types.contains(d.type)) types.add(d.type);
+                Integer typeId = typeIds.get(d.type);
+                if (typeId == null) {
+                    typeId = types.size();
+                    typeIds.put(d.type, typeId);
+                    types.add(d.type);
+                }
                 if (d.data != null) {
                     CompoundTag e = new CompoundTag();
                     e.putInt("i", i / 6);
@@ -840,7 +963,7 @@ public final class FronteraDots extends SavedData {
                 data[i++] = Float.floatToIntBits(d.x);
                 data[i++] = Float.floatToIntBits(d.z);
                 data[i++] = Float.floatToIntBits(d.health);
-                data[i++] = types.indexOf(d.type);
+                data[i++] = typeId;
                 data[i++] = d.goal == null ? Integer.MIN_VALUE : d.goal.getX();
                 data[i++] = d.goal == null ? 0 : d.goal.getZ();
             }

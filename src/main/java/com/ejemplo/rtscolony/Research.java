@@ -48,7 +48,11 @@ public enum Research {
     ROCKETRY("Cohetería", ORDNANCE, false, 2, 150, 300, 150, 80, 100, 0, 300),
     WAR_TRAINS("Trenes de guerra", ROCKETRY, false, 2, 200, 250, 200, 80, 100, 0, 300),
     AIRSHIPS("Dirigibles", ROCKETRY, false, 3, 300, 250, 200, 150, 200, 5, 420),
-    AETHER("Reactor de éter", AIRSHIPS, false, 3, 300, 500, 300, 300, 400, 20, 600);
+    AETHER("Reactor de éter", AIRSHIPS, false, 3, 300, 500, 300, 300, 400, 20, 600),
+
+    // Mejoras de campaña (Laboratorio). Al final para no romper los bits guardados.
+    CAMPAIGN_LOGISTICS("Logística de campaña", RIFLES, false, 1, 100, 80, 30, 0, 80, 0, 240),
+    IMPROVED_POWDER("Pólvora mejorada", GUNPOWDER, false, 2, 120, 60, 80, 20, 100, 0, 300);
 
     public final String label;
     public final Research requires;

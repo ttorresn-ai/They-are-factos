@@ -37,8 +37,8 @@ public enum BuildingType {
     PYLON("Alta tens.", "torre_alta", 1, 0, 60, 0),
     // Siempre al final: el orden se usa en la red.
     TENT("Tienda", "tienda", 1, 20, 0, 2),
-    SAWMILL("Leñador", "lenador", 1, 70, 0, 0),
-    QUARRY("Cantera", "cantera", 1, 50, 10, 0),
+    SAWMILL("Leñador", "lenador", 1, 0, 70, 0),
+    QUARRY("Cantera", "cantera", 1, 60, 0, 0),
     MINE("Mina", "mina", 1, 80, 40, 0),
     FARM("Granja", "granja", 2, 60, 20, 0),
     HUNTER("Cazador", "cazador", 1, 30, 0, 0),
@@ -86,7 +86,11 @@ public enum BuildingType {
     AIRSHIP_DOCK("Dirigibles", "dirigible", 2, 350, 350, 0),
     TESLA_SPIRE("Aguja Tesla", "aguja", 2, 300, 600, 0),
     CAR_TURRET("V.Ametr.", null, 1, 60, 60, 0),
-    CAR_MISSILE("V.Misiles", null, 1, 80, 80, 0);
+    CAR_MISSILE("V.Misiles", null, 1, 80, 80, 0),
+    // T39: Búnker pesado de lategame (usa la plantilla del refugio acorazado).
+    BUNKER("Búnker", "refugio", 1, 150, 320, 0),
+    // T40: Bazar físico de la colonia (reutiliza la plantilla del mercado; siempre al final).
+    SHOP("Bazar", "mercado", 1, 80, 60, 0);
 
     public static final int CELL = 15;
     public static final int MAX_LEVEL = 3;
@@ -121,7 +125,7 @@ public enum BuildingType {
             case TITAN_FORGE -> Research.TITANS;
             case KENNEL -> Research.KENNELS;
             case WORKSHOP -> Research.ROBOTICS;
-            case MG_NEST -> Research.FORTIFICATIONS;
+            case MG_NEST, BUNKER -> Research.FORTIFICATIONS;
             case MISSILE_SILO -> Research.ROCKETRY;
             case CAR_TURRET, CAR_MISSILE -> Research.WAR_TRAINS;
             case AIRSHIP_DOCK -> Research.AIRSHIPS;
@@ -141,6 +145,7 @@ public enum BuildingType {
         if (this == WALL) return 500;
         if (this == GATE) return 550;
         if (this == TOWER) return 800;
+        if (this == BUNKER) return 300;
         return isDefensive() ? 250 : size * 100;
     }
 
@@ -148,6 +153,7 @@ public enum BuildingType {
     public int baseDefense() {
         if (!hasDefense()) return 0;
         return switch (this) {
+            case BUNKER -> 260;
             case BALLISTA, AIR_DEFENSE, MG_NEST, MISSILE_SILO, TESLA_SPIRE -> 200;
             case ARSENAL, TANK_FACTORY -> 220;
             case BARRACKS, POLICE, RIFLE_RANGE, ARMORY, SNIPER_POST, PLANNING -> 180;
@@ -205,6 +211,7 @@ public enum BuildingType {
             case POLICE, RIFLE_RANGE, PLANNING -> 8;
             case ARMORY, ARSENAL -> 6;
             case TOWER, SNIPER_POST -> 4;
+            case BUNKER -> Lategame.BUNKER_BASE_SLOTS;
             case WALL, BALLISTA, AIR_DEFENSE, MG_NEST -> 3; // la puerta no: es un paso
             default -> 0;
         };
@@ -216,7 +223,7 @@ public enum BuildingType {
             case TOWER -> 16;
             case SNIPER_POST -> 14;
             case BALLISTA, AIR_DEFENSE, MG_NEST -> 10;
-            case PLANNING, WALL -> 8;
+            case PLANNING, WALL, BUNKER -> 8;
             case BARRACKS, POLICE, RIFLE_RANGE, ARMORY, ARSENAL -> 6;
             default -> 0;
         };
@@ -256,7 +263,7 @@ public enum BuildingType {
         if (isDesign()) return template + "_" + style; // style = id del plano
         if (isDefensive()) return template + "_ew_" + level;
         if (this == RUNWAY) return template + "_1";
-        if (this == SHELTER) return template; // una sola plantilla
+        if (this == SHELTER || this == BUNKER) return template; // una sola plantilla
         return this == HOUSE ? template + "_" + style + "_" + level : template + "_" + level;
     }
 }

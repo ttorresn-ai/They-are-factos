@@ -86,134 +86,190 @@
   {
     "id": "T14",
     "titulo": "Hacer útiles Escuela y Hospital: efectos reales, persistencia compatible y pruebas",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:04:33 build verde; 81 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Hoy el README dice que Escuela y Hospital no tienen efecto. Dales un efecto real, acotado y visible en español: la Escuela acelera la investigación (o reduce su costo) según nivel/obreros, y el Hospital acelera la recuperación de tropas o reduce bajas de forma medible. Extrae las fórmulas a lógica pura testeable, persiste solo lo imprescindible sin romper guardados existentes y añade tests JUnit. Muestra el efecto en el panel del edificio o en un aviso. Actualiza README.md y docs/DISENO_JUEGO.md; lo visual en partida queda pendiente de prueba humana."
   },
   {
     "id": "T15",
     "titulo": "Sistema de 12 hitos de colonia con recompensas, anuncios y pruebas",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:08:13 build verde; 87 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Crea un catálogo puro de 12 hitos alcanzables (por ejemplo: primera casa, primer laboratorio, primera investigación completada, primera horda contenida, 10 y 25 tropas, primer vehículo, primer nido destruido, banco construido, muralla terminada, primera máquina pesada, 20 días de supervivencia). Cada hito se desbloquea una sola vez, anuncia en chat un texto en español y da una recompensa pequeña y acotada (oro o recursos). Persiste el progreso en SavedData/Colony de forma compatible con guardados anteriores. Añade tests JUnit de desbloqueo idempotente, recompensa y carga/guardado. Documenta en README.md."
   },
   {
     "id": "T16",
     "titulo": "Crónica de la colonia: registro persistente de 100 eventos y consulta desde el chat o panel",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:11:42 build verde; 92 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Implementa una crónica de la colonia con hasta 100 entradas (día/hora y texto en español) para fundación, edificios clave, investigaciones, hitos, hordas, nidos destruidos y derrotas. Persiste de forma compatible, evita duplicados y permite consultarla con un comando (/rtscolony cronica o similar) o un panel existente, sin pantallas nuevas complejas. Extrae el formato y el límite a lógica pura con tests JUnit de truncado, orden y guardado. Registra al menos los eventos importantes desde los puntos ya existentes (Colony, Research, Nests, Siege). Actualiza README.md."
   },
   {
     "id": "T17",
     "titulo": "Dos variantes nuevas de infectados (Corredor y Bruto) con tabla de aparición testeable",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:12:32 build verde; 96 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Amplía Infected.java con dos variantes nuevas: Corredor (rápido, frágil) y Bruto (lento, resistente), con atributos, nombres y escalas coherentes con las existentes. No toques la rama de mutantszombies ni hagas que ardan al sol. Extrae la tabla de probabilidades a lógica pura empaquetada y testeable: los porcentajes deben sumar 100 y mantener ~65 % de Carne fresca. Añade tests JUnit de la tabla y de que todas las variantes tienen atributos positivos. Actualiza README.md."
   },
   {
     "id": "T18",
     "titulo": "Ampliar RuinKind con Emergencias y Comisaría: botín, mapeo de lotes y pruebas",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:13:57 build verde; 101 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Añade al final de RuinKind (para no romper ordinales guardados) dos tipos nuevos: EMERGENCY (Parque de bomberos, con lotes tipo FireStation/Fire) y POLICE (Comisaría, con lotes Police/Comisaria). Define su botín base de forma coherente con los recursos y patrones existentes, sin quitar coincidencias a los tipos ya presentes. Añade tests JUnit de of() con lotes representativos y de loot() con distintas alturas/peligros. Actualiza README.md."
   },
   {
     "id": "T19",
     "titulo": "Cuatro avisos épicos nuevos con ElevenLabs (investigación, nido, horda contenida, primera noche)",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:17:21 build verde; 104 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Amplía tools/voces_elevenlabs_manifest.json con 4 frases nuevas en español y tono Frontera (investigación completada, nido destruido, ataque repelido/horda contenida, primera noche). Ejecuta tools/voces_elevenlabs.py con la ELEVENLABS_API_KEY del entorno (no la escribas en ningún archivo; gasta como máximo ~800 caracteres nuevos). Añade sus eventos a sounds.json y al enum VozEpica manteniendo la correspondencia exacta que valida VozEpicaTest; conecta cada aviso a un disparador real (Colony/Nests/Siege/Radar/DayCycle) con enfriamiento para no repetirse. Actualiza tests y README.md. Si la API fallara, no dejes tests rotos: documenta el bloqueo y no añadas entradas sin .ogg."
   },
   {
     "id": "T20",
     "titulo": "Optimizar FronteraDots: menos asignaciones y recorridos O(n²) sin cambiar el comportamiento",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:19:56 build verde; 110 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Optimiza FronteraDots.java sin cambiar las reglas de juego ni constantes (MAX_DOTS, PER_SECOND, MAX_SENT...). Elimina asignaciones dentro de bucles calientes, evita escaneos completos repetidos (índice por chunk/celda o caché) y reduce trabajo cuando no hay jugadores cerca. Extrae la lógica nueva a métodos puros con tests JUnit (índice espacial, respeto de PER_SECOND y límites). Añade una prueba determinista del presupuesto de spawn por segundo. Documenta en docs/RENDIMIENTO.md y README.md lo cambiado y lo que requiere medición en partida."
   },
   {
     "id": "T21",
     "titulo": "Optimizar el tick de Colony y la sincronización de red: caché por tick y menos paquetes redundantes",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:23:43 build verde; 117 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Audita Colony.java, Network.java y TroopNet.java en busca de trabajo repetido cada tick: recorridos completos de edificios/unidades varias veces, listas o cadenas creadas de más y paquetes de sincronización redundantes. Aplica optimizaciones acotadas y conservadoras (caché por tick, marcar sucio, enviar solo cambios) sin cambiar comportamiento, formato de guardado ni protocolo visible. Extrae la lógica nueva a métodos puros con tests JUnit y documenta en docs/RENDIMIENTO.md y README.md. No hagas refactors masivos."
   },
   {
     "id": "T22",
     "titulo": "Optimizar RtsScreen y MapView: cachear textos, iconos y relieve sin cambiar la estética",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:28:55 build verde; 126 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Optimiza el render de la vista RTS (RtsScreen.java, client/MapView.java y relacionados): cachea textos formateados, iconos y datos de relieve que no cambian cada frame; evita streams, boxeo y asignaciones grandes en draw; limita redibujados del minimapa. No cambies controles, colores ni distribución. Extrae la lógica pura nueva (escalado, colores, posiciones) con tests JUnit. Anota en docs/RENDIMIENTO.md y README.md lo optimizado; FPS y legibilidad final quedan pendientes de prueba humana."
   },
   {
     "id": "T23",
     "titulo": "Cola de audio anti-spam para voces y avisos épicos con pruebas puras",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 08:31:56 build verde; 135 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Implementa una cola con prioridad para las voces de tropas y avisos épicos (AvisosVoz, client/UnitVoice, ClientSetup): máximo de voces simultáneas, enfriamiento por unidad/evento, cancelación de avisos viejos y prioridad para horda/derrota. Extrae la cola y las reglas a lógica pura con tests JUnit (nunca dos avisos épicos a la vez, no se repite el mismo en el enfriamiento, prioridades respetadas). Integra la cola en el cliente sin bloquear el chat ni el juego. Documenta en README.md; la mezcla con música/sirenas queda pendiente de prueba humana."
   },
   {
     "id": "T24",
     "titulo": "Parte de guerra diario de la colonia con resumen en chat y últimos 7 partes",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:08:00 build verde; 141 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Genera al cambiar el día un 'parte de guerra' en español con recursos netos, impuestos, mantenimiento, población/tropas, bajas y avisos de horda/nidos del día. Muéstralo en el chat y guarda los últimos 7 en SavedData/Colony de forma compatible. Extrae el formato y los cálculos a lógica pura con tests JUnit (sin datos, datos normales, truncado a 7, acentos correctos). Conéctalo al ciclo de día existente (DayCycle/Colony). Actualiza README.md."
   },
   {
     "id": "T25",
     "titulo": "Dos unidades nuevas al final de UnitKind con nicho claro, icono, voces y pruebas",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:12:13 build verde; 148 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Añade al final de UnitKind (imprescindible para no romper soldier data guardada) dos tropas nuevas con un nicho distinto y medible: por ejemplo 'Carabinero' (línea de fuego, tacz:m4a1, más barato y resistente que Asalto pero menor daño) y 'Cazador' (distancia, tacz:ai_awp o arma ya verificada, especializado contra élites). Usa solo armas TACZ ya presentes en el proyecto, define costos/estadísticas coherentes con T7/T8 si existen, añade su icono en RtsScreen, reutiliza perfiles de voz existentes (no regeneres todos los audios) y añade tests JUnit de costos/rol/disponibilidad. Documenta en README.md; equilibrio y aspecto quedan pendientes de prueba humana."
   },
   {
     "id": "T26",
     "titulo": "Ampliar contenido de civiles: 6 rasgos u oficios nuevos y 20 frases en español",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:14:47 build verde; 153 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Amplía CivilProfile/CivilEntity y sus generadores de contenido con al menos 6 rasgos u oficios nuevos y 20 frases de sabor en español (saludos, quejas, miedo a la horda, orgullo por la colonia, comentarios sobre edificios). Mantén los perfiles y nombres existentes compatibles y evita repeticiones inmediatas. Extrae la selección aleatoria a lógica pura con tests JUnit (sin frases vacías, sin repetir la anterior, determinismo con semilla). Actualiza README.md y docs/DISENO_JUEGO.md."
   },
   {
     "id": "T27",
     "titulo": "Ampliar las partes de radio de combate en español con 20 frases y selección sin repetición",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:17:16 build verde; 157 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Localiza el sistema actual de partes de radio en texto (SoldierEntity/Army/CombatFx o similar) y amplía el catálogo con al menos 20 frases nuevas en español por situación (contacto, bajas propias, recarga, horda, victoria), con tono de trinchera. Extrae el catálogo y la selección a lógica pura con tests JUnit (no vacías, sin repetición inmediata, prioridad por situación). Integra sin aumentar el spam existente (enfriamiento). Documenta en README.md; la sensación final queda pendiente de prueba humana."
   },
   {
     "id": "T28",
     "titulo": "Añadir dos investigaciones nuevas al final de Research con efectos reales y pruebas",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:19:49 build verde; 163 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Añade al final de Research (nunca en medio; quedan casillas hasta 64) dos investigaciones nuevas, por ejemplo 'Logística de campaña' (reduce el mantenimiento diario o aumenta la capacidad de almacén de forma acotada) y 'Pólvora mejorada' (bonificación porcentual pequeña y acotada al daño de unidades con pólvora/TACZ o a la producción de balas). Define costo, requisito, laboratorio y efecto en lógica pura con tests JUnit; aplica el efecto en la economía/combate existentes sin romper guardados y actualiza README.md y docs/DISENO_JUEGO.md. Nada de bonificaciones universales desmedidas."
   },
   {
     "id": "T29",
     "titulo": "Doctrina de colonia: tres estilos estratégicos excluyentes con persistencia y pruebas",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:22:06 build verde; 168 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Implementa una doctrina elegible una sola vez (o cambiable con coste alto) en el Ayuntamiento o con comando: Industrial (producción de recursos +10 %), Militar (mantenimiento de tropas -10 % o +moral), Científica (investigación -15 % de tiempo). Persiste la elección de forma compatible, aplícala en los puntos de cálculo reales y muestra textos en español. Extrae los multiplicadores a lógica pura con tests JUnit, incluyendo que solo haya una doctrina activa y que valores por defecto no cambien partidas viejas. Documenta en README.md; el equilibrio queda pendiente de prueba humana."
   },
   {
     "id": "T30",
     "titulo": "Evento de suministros periódico: aviso, punto de caída, recompensa y pruebas",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:25:13 build verde; 175 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Añade un evento de suministros cada X días configurables (por defecto, cada 3 días) que avise por chat/radar de una caja caída cerca de la colonia (a 40-80 bloques del Ayuntamiento). Recogerla con una tropa o civil o eliminar a sus guardianes infectados entrega recursos acotados; si no se recoge en 2 días de juego, se pierde. Usa SavedData y lógica pura para programación, recompensa y caducidad con tests JUnit; integra en el tick existente sin trabajo pesado por tick. Documenta en README.md; la experiencia en partida queda pendiente de prueba humana."
   },
   {
     "id": "T31",
     "titulo": "Dificultad configurable (Fácil/Normal/Despiadado) con multiplicadores y pruebas",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:27:26 build verde; 182 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Añade una opción de dificultad persistente por mundo (por defecto Normal, compatible con mundos existentes) seleccionable con comando o panel/config: Fácil reduce el tamaño/frecuencia de hordas y el coste de mantenimiento un 15 %; Normal deja los valores actuales; Despiadado aumenta hordas y ruido un 20-25 % y reduce la recompensa de ruinas un 15 %. Aplica los multiplicadores en los cálculos existentes (Nests/FronteraNoise/FronteraHorde/Economy/RuinKind) mediante una clase pura testeable con tests JUnit de que Normal es idéntico a hoy y de que Fácil/Despiadado son monotónicos. Documenta en README.md y docs/DISENO_JUEGO.md."
   },
   {
     "id": "T32",
     "titulo": "Panel de ayuda y primeros pasos en español con atajos y objetivos",
-    "estado": "pendiente",
-    "nota": "Backlog autónomo 2026-12-30",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:30:24 build verde; 188 pruebas, 0 fallidas, 0 omitidas",
     "detalle": "Añade una ayuda accesible con un comando (/rtscolony ayuda) o una tecla libre (no uses K, J, H ni V; por ejemplo F2) que muestre en español los controles básicos, el bucle de juego (fundar, construir, producir, investigar, defenderse) y una lista de 6 objetivos iniciales que se marquen automáticamente al cumplirse (ayuntamiento, primera calle, primera casa, primer productor, laboratorio, primera investigación). Extrae el estado de los objetivos a lógica pura y añade tests JUnit; la UI debe ser ligera, legible y no tapar la acción. Actualiza README.md; legibilidad visual queda pendiente de prueba humana."
+  },
+  {
+    "id": "T33",
+    "titulo": "Modo Historia Procedural con IA y Crónica de Colonia reactiva (lógica pura y SavedData)",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:35:36 build verde; 200 pruebas, 0 fallidas, 0 omitidas",
+    "detalle": "Implementa un motor de misiones procedimentales en español que genere arcos argumentales, misiones secundarias, recompensas y eventos narrativos basados en los eventos de la Crónica de Colonia y el estado actual de la colonia. Debe reaccionar a tus acciones (derrotas, hordas, edificios clave, escasez de recursos). Extrae la generación de misiones a lógica pura testeable con JUnit (sin llamadas en tiempo de ejecución a la API para evitar bloqueos, usando plantillas estocásticas o generador determinista enriquecido por IA/perfiles). Actualiza README.md y docs/DISENO_JUEGO.md."
+  },
+  {
+    "id": "T34",
+    "titulo": "Interfaz de Misiones y Modo Historia (integrada en RtsScreen existente)",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:38:22 build verde; 208 pruebas, 0 fallidas, 0 omitidas",
+    "detalle": "Añade una pestaña o panel ligero en RtsScreen.java (o un atajo dedicado sin saturar la pantalla) para consultar las misiones procedimentales activas, la historia actual de la Frontera, el progreso del modo historia y las recompensas pendientes. Sigue las normas de UI de la Frontera (ámbar, hormigón, sin parpadeos ni solapamientos). Añade tests de lógica de UI/estado y documenta en README.md."
+  },
+  {
+    "id": "T35",
+    "titulo": "Sistema de Órdenes Avanzadas a Unidades (formaciones, patrulla y retaguardia)",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:42:50 build verde; 215 pruebas, 0 fallidas, 0 omitidas",
+    "detalle": "Mejora el sistema de órdenes en SoldierEntity.java / RtsScreen.java permitiendo asignar formaciones tácticas (línea, cuña, dispersos), rutas de patrulla entre puntos de control y comportamiento de retaguardia/atrincheramiento. Extrae el cálculo de formaciones y ruteo a métodos puros con tests JUnit. Documenta en README.md y docs/DISENO_JUEGO.md; comportamiento exacto en partida pendiente de prueba humana."
+  },
+  {
+    "id": "T36",
+    "titulo": "Sistema de Moral de la Ciudad (impacto de hambre, hordas, bajas e iluminación)",
+    "estado": "hecha",
+    "nota": "2026-12-30 09:46:24 build verde; 222 pruebas, 0 fallidas, 0 omitidas",
+    "detalle": "Implementa un subsistema de moral persistente en Colony.java que fluctúa según las raciones de comida, las bajas de civiles y soldados, las hordas recientes, la luz y el estado de los edificios públicos. Una moral baja reduce la eficiencia de los trabajadores o causa huelgas/deserciones; una moral alta otorga bonificaciones de producción y defensa. Extrae la fórmula de moral a lógica pura testeable con JUnit. Añade avisos épicos y actualiza README.md."
+  },
+  {
+    "id": "T37",
+    "titulo": "Hacer útiles todos los edificios desatendidos (escuela, hospital, banco, ayuntamiento)",
+    "estado": "hecha",
+    "nota": "2026-12-30 11:37:01 build verde; 230 pruebas, 0 fallidas, 0 omitidas",
+    "detalle": "Conecta y dota de efectos mecánicos profundos y medibles a los edificios que hoy tienen poco uso: el Banco genera intereses de oro o permite préstamos regulados; la Escuela acelera de verdad la investigación global; el Ayuntamiento desbloquea decretos o leyes cívicas de colonia; el Hospital reduce permanentemente el porcentaje de bajas de tropas y acelera civiles heridos. Extrae todas las reglas a lógica pura testeable con JUnit, mantén compatibilidad de guardados y actualiza README.md."
+  },
+  {
+    "id": "T38",
+    "titulo": "Generar y registrar voces épicas en español con ElevenLabs para todas las unidades actuales",
+    "estado": "hecha",
+    "nota": "2026-12-30 11:41:34 build verde; 234 pruebas, 0 fallidas, 0 omitidas",
+    "detalle": "Amplía tools/voces_elevenlabs_manifest.json con líneas de voz en español y tono Frontera para cada tipo de tropa (milicia, lancero, arquero, fusileros, etc.) cubriendo selección, ataque, retirada y baja. Ejecuta o simula con el manifiesto actualizado, registra los nuevos .ogg en sounds.json y conéctalos a UnitVoice.java sin saturar el canal de audio. Respeta el límite de créditos y la caché por hash. Documenta en README.md."
+  },
+  {
+    "id": "T39",
+    "titulo": "Funcionalidades y Objetivos de Lategame para Edificios Avanzados (Torre de Radar, Planta de Energía, Búnker)",
+    "estado": "hecha",
+    "nota": "2026-12-30 11:46:25 build verde; 241 pruebas, 0 fallidas, 0 omitidas",
+    "detalle": "Añade mecánicas de lategame para edificios avanzados: la Torre de Radar revela hordas y nidos lejanos con mucha antelación o permite marcar objetivos de bombardeo/artillería; la Planta de Energía o Generador eléctrico alimenta luces automáticas, torretas defensivas o fábricas avanzadas con carbón/combustible; los Búnkeres pesados otorgan protección balística masiva. Extrae las mecánicas a lógica pura con tests JUnit, persiste el estado de energía/radar de forma compatible y actualiza README.md."
+  },
+  {
+    "id": "T40",
+    "titulo": "Sistema de Diplomacia, Facciones Rival y Tienda Física de la Colonia (intercambio por recursos y Create)",
+    "estado": "hecha",
+    "nota": "2026-12-30 11:52:50 build verde; 256 pruebas, 0 fallidas, 0 omitidas",
+    "detalle": "Implementa un sistema dual: 1) Diplomacia y relaciones con facciones o enclaves rivales en la Frontera (pactos de no agresión, tributos y comercio). 2) Una Tienda Física de la Colonia (un edificio o mostrador interactivo donde el jugador acude en persona) con stock rotatorio de comida/recursos y catálogo fijo de objetos de Create (como engranajes, mecanismos, placas y piezas industriales) comprables gastando los recursos acumulados de la colonia con precios coherentes y balanceados. Extrae la lógica a métodos puros testeables con JUnit, persiste el inventario/stock de la tienda y relaciones diplomáticas de forma compatible, y actualiza README.md y docs/DISENO_JUEGO.md."
   }
 ]

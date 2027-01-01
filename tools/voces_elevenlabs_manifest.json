@@ -18,5 +18,245 @@
     "id": "aviso_derrota_1",
     "texto": "Han perforado el perímetro. Replegarse al ayuntamiento. ¡No todo está perdido!",
     "voz": "Kore"
+  },
+  {
+    "id": "aviso_investigacion_1",
+    "texto": "¡Investigación completada! La colonia domina una tecnología nueva. Ajusten defensas y preparen el siguiente avance.",
+    "voz": "Kore"
+  },
+  {
+    "id": "aviso_nido_1",
+    "texto": "¡Nido destruido! El foco de infección ha caído. Saqueen lo que quede y refuercen la posición.",
+    "voz": "Orus"
+  },
+  {
+    "id": "aviso_horda_contenida_1",
+    "texto": "¡Horda contenida! El ataque se rompió contra el perímetro. Reagrupen heridos y reparen las defensas.",
+    "voz": "Charon"
+  },
+  {
+    "id": "aviso_primera_noche_1",
+    "texto": "Cae la primera noche sobre la Frontera. Cierren filas, apaguen las luces y mantengan la guardia despierta.",
+    "voz": "Aoede"
+  },
+  {
+    "id": "unidad_exploradora_seleccion",
+    "texto": "¡Aquí estoy! ¿Qué se cuece?",
+    "voz": "Aoede"
+  },
+  {
+    "id": "unidad_exploradora_ataque",
+    "texto": "¡Flecha lista, blanco a la vista!",
+    "voz": "Aoede"
+  },
+  {
+    "id": "unidad_exploradora_retirada",
+    "texto": "¡Atrás! ¡Sin flechas no hay fiesta!",
+    "voz": "Aoede"
+  },
+  {
+    "id": "unidad_exploradora_baja",
+    "texto": "¡Uf... decidle a la taberna que no llego!",
+    "voz": "Aoede"
+  },
+  {
+    "id": "unidad_soldado_seleccion",
+    "texto": "¡Presente! ¿Qué orden hay, comandante?",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_soldado_ataque",
+    "texto": "¡Por la colonia! ¡Fuego!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_soldado_retirada",
+    "texto": "¡Repliegue! ¡Cubridnos la retirada!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_soldado_baja",
+    "texto": "¡Aaaah! ¡Mantened la línea sin mí!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_francotirador_seleccion",
+    "texto": "Te escucho. No levantes la voz.",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_francotirador_ataque",
+    "texto": "Blanco fijado. Una bala basta.",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_francotirador_retirada",
+    "texto": "Cambio de posición. Sigo cubriendo.",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_francotirador_baja",
+    "texto": "Me han visto... cambio de turno.",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_piromano_seleccion",
+    "texto": "¿Alguien pidió fuego? ¡Ja, ja!",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_piromano_ataque",
+    "texto": "¡Todo arde conmigo!",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_piromano_retirada",
+    "texto": "¡Atrás! ¡Que me chamusco!",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_piromano_baja",
+    "texto": "¡Aaah! ¡Mi llamita se apaga!",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_borrachin_seleccion",
+    "texto": "Llegó el artista. ¿Dónde va el regalito?",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_borrachin_ataque",
+    "texto": "¡Allá va el regalito! ¡Bum!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_borrachin_retirada",
+    "texto": "¡Reculando! ¡Que no me tiembla el pulso!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_borrachin_baja",
+    "texto": "¡Ay! ¡Invitadme a la siguiente ronda!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_caballero_seleccion",
+    "texto": "A su servicio. ¿A quién aplastamos?",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_caballero_ataque",
+    "texto": "Disculpen la molestia. ¡Por la colonia!",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_caballero_retirada",
+    "texto": "Con permiso. Repliego el blindaje.",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_caballero_baja",
+    "texto": "Mi blindaje... no era suficiente.",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_bruto_seleccion",
+    "texto": "¡¿Qué quieres?! ¡Habla ya!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_bruto_ataque",
+    "texto": "¡Sangre! ¡Los parto en dos!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_bruto_retirada",
+    "texto": "¡Gruñ! ¡Me largo, pero volveré!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_bruto_baja",
+    "texto": "¡Argh! ¡Eso ni siquiera dolió...!",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_doctora_seleccion",
+    "texto": "Doctora de guardia. ¿Otro herido?",
+    "voz": "Kore"
+  },
+  {
+    "id": "unidad_doctora_ataque",
+    "texto": "¡Receta amarga para los infectados!",
+    "voz": "Kore"
+  },
+  {
+    "id": "unidad_doctora_retirada",
+    "texto": "Retrocedan, heridos. Yo cubro atrás.",
+    "voz": "Kore"
+  },
+  {
+    "id": "unidad_doctora_baja",
+    "texto": "¡Necesito un médico!... qué ironía.",
+    "voz": "Kore"
+  },
+  {
+    "id": "unidad_cientifico_seleccion",
+    "texto": "¿Sí? Estaba calculando la trayectoria.",
+    "voz": "Kore"
+  },
+  {
+    "id": "unidad_cientifico_ataque",
+    "texto": "¡Observen esta reacción!",
+    "voz": "Kore"
+  },
+  {
+    "id": "unidad_cientifico_retirada",
+    "texto": "Repliego los instrumentos. Datos a salvo.",
+    "voz": "Kore"
+  },
+  {
+    "id": "unidad_cientifico_baja",
+    "texto": "¡Mis experimentos... sigan sin mí!",
+    "voz": "Kore"
+  },
+  {
+    "id": "unidad_maquina_seleccion",
+    "texto": "Sistema activo. Esperando órdenes.",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_maquina_ataque",
+    "texto": "Objetivo fijado. Fuego autorizado.",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_maquina_retirada",
+    "texto": "Desplazando a posición segura.",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_maquina_baja",
+    "texto": "Aviso: unidad fuera de servicio.",
+    "voz": "Charon"
+  },
+  {
+    "id": "unidad_perro_seleccion",
+    "texto": "¡Guau!",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_perro_ataque",
+    "texto": "¡Grrr! ¡Guau!",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_perro_retirada",
+    "texto": "¡Guau, guau!",
+    "voz": "Orus"
+  },
+  {
+    "id": "unidad_perro_baja",
+    "texto": "Auuu...",
+    "voz": "Orus"
   }
 ]

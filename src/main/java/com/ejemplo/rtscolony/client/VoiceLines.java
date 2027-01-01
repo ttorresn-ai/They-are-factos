@@ -11,8 +11,8 @@ final class VoiceLines {
     static String profile(UnitKind kind) {
         return switch (kind) {
             case ARCHER, RANGER, SCOUT -> "exploradora";
-            case MILITIA, SPEARMAN, SHIELD, HALBERDIER, RIFLE, ASSAULT, GUNNER, MARSHAL, DRUMMER, DRIVER -> "soldado";
-            case SNIPER, CROSSBOW -> "francotirador";
+            case MILITIA, SPEARMAN, SHIELD, HALBERDIER, RIFLE, ASSAULT, GUNNER, MARSHAL, DRUMMER, CARABINERO, DRIVER -> "soldado";
+            case SNIPER, CROSSBOW, CAZADOR -> "francotirador";
             case FLAMER, SHOTGUN -> "piromano";
             case ROCKET, MORTAR, GRENADIER -> "borrachin";
             case COLOSSUS, WALKER -> "caballero";

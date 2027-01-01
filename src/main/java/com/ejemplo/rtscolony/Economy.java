@@ -48,6 +48,7 @@ public final class Economy {
             case FOUNDRY -> 10;
             case AIR_DEFENSE, ARSENAL -> 4;
             case MG_NEST -> 3;
+            case SHOP -> 3;
             case TESLA_SPIRE -> 8;
             case MISSILE_SILO, AIRSHIP_DOCK -> 10;
             case GARAGE, HELIPAD, NAVAL_YARD -> 6;
@@ -87,6 +88,7 @@ public final class Economy {
             case SAWMILL, QUARRY, FISHERY, DEPOSIT, GREENHOUSE, TOWER, BANK -> 20;
             case WATER, GAS -> 25;
             case MARKET, PLANT -> 30;
+            case SHOP -> 25;
             case FARM -> 35;
             case ARMORY, SNIPER_POST, BALLISTA -> 40;
             case MINE -> 60;
@@ -103,6 +105,7 @@ public final class Economy {
             case WAR_LAB -> 120;
             case AIRPORT -> 180;
             case MG_NEST -> 40;
+            case BUNKER -> 45;
             case AIRSHIP_DOCK -> 130;
             case MISSILE_SILO -> 150;
             case TESLA_SPIRE -> 200;
@@ -157,6 +160,7 @@ public final class Economy {
             case CAR_TURRET -> set(c, 60, 15, 0, 0);
             case CAR_MISSILE -> set(c, 100, 40, 20, 0);
             case MG_NEST -> set(c, 30, 0, 0, 0);
+            case BUNKER -> set(c, 60, 30, 0, 0);
             case MISSILE_SILO -> set(c, 250, 150, 100, 5);
             case AIRSHIP_DOCK -> set(c, 150, 100, 80, 0);
             case TESLA_SPIRE -> set(c, 200, 300, 250, 20);
@@ -216,7 +220,11 @@ public final class Economy {
     }
 
     /** Edificio terminado y sano; terrain solo importa en los productores. */
-    public record Unit(BuildingType type, int level, int[] terrain) {}
+    public record Unit(BuildingType type, int level, int[] terrain, boolean paused) {
+        public Unit(BuildingType type, int level, int[] terrain) {
+            this(type, level, terrain, false);
+        }
+    }
 
     /** Listas en el orden de las unidades; net es el cambio cada 30 s; taxes y costs son diarios. */
     public record Report(List<int[]> output, boolean[] staffed, int[] net, int jobs, int cap,
@@ -240,6 +248,42 @@ public final class Economy {
 
     /** Calcula sin modificar las reservas. broke: el último día no alcanzó para los gastos. */
     public static Report cycle(List<Unit> units, int population, int[] stock, boolean broke) {
+        return cycle(units, population, stock, broke, false);
+    }
+
+    /** Igual que {@link #cycle(List, int, int[], boolean)} con el descuento de Logística de campaña. */
+    public static Report cycle(List<Unit> units, int population, int[] stock, boolean broke,
+                               boolean campaignLogistics) {
+        return cycle(units, population, stock, broke, campaignLogistics, Doctrina.NINGUNA);
+    }
+
+    /** Igual que la anterior, aplicando además la doctrina activa de la colonia (T29). */
+    public static Report cycle(List<Unit> units, int population, int[] stock, boolean broke,
+                               boolean campaignLogistics, Doctrina doctrina) {
+        return cycle(units, population, stock, broke, campaignLogistics, doctrina, Dificultad.NORMAL);
+    }
+
+    /** Igual que la anterior, aplicando además la dificultad del mundo (T31). */
+    public static Report cycle(List<Unit> units, int population, int[] stock, boolean broke,
+                               boolean campaignLogistics, Doctrina doctrina, Dificultad dificultad) {
+        return cycle(units, population, stock, broke, campaignLogistics, doctrina, dificultad, Moral.NEUTRAL);
+    }
+
+    /** Igual que la anterior, aplicando la eficiencia de los trabajadores por la moral (T36). */
+    public static Report cycle(List<Unit> units, int population, int[] stock, boolean broke,
+                               boolean campaignLogistics, Doctrina doctrina, Dificultad dificultad,
+                               int moral) {
+        return cycle(units, population, stock, broke, campaignLogistics, doctrina, dificultad, moral,
+                Decreto.NINGUNO);
+    }
+
+    /** Igual que la anterior, aplicando además el decreto cívico del Ayuntamiento (T37). */
+    public static Report cycle(List<Unit> units, int population, int[] stock, boolean broke,
+                               boolean campaignLogistics, Doctrina doctrina, Dificultad dificultad,
+                               int moral, Decreto decreto) {
+        Doctrina doctrine = doctrina == null ? Doctrina.NINGUNA : doctrina;
+        Dificultad difficulty = dificultad == null ? Dificultad.NORMAL : dificultad;
+        Decreto civic = decreto == null ? Decreto.NINGUNO : decreto;
         int n = Resource.values().length;
         boolean[] staffed = new boolean[units.size()];
         int[] costs = new int[units.size()];
@@ -247,15 +291,17 @@ public final class Economy {
         boolean wood = false, stone = false, foundry = false;
         for (int i = 0; i < units.size(); i++) { // los más antiguos reciben obreros primero
             Unit u = units.get(i);
-            int need = jobs(u.type());
+            int need = u.paused() ? 0 : jobs(u.type()); // detenido: libera sus obreros
             jobs += need;
-            if (need <= free) {
+            if (!u.paused() && need <= free) {
                 staffed[i] = true;
                 free -= need;
             }
             if (u.type() == BuildingType.DEPOSIT) cap += DEPOSIT_CAP * u.level();
             if (!staffed[i]) continue;
             costs[i] = upkeep(u.type()) * u.level();
+            if (campaignLogistics) costs[i] = ResearchEffects.campaignUpkeep(costs[i]);
+            costs[i] = difficulty.upkeep(costs[i]);
             switch (u.type()) {
                 case WOOD_WORKSHOP -> wood = true;
                 case STONE_WORKSHOP -> stone = true;
@@ -272,7 +318,9 @@ public final class Economy {
             int residents = Math.min(homeless, u.type().housing * u.level());
             homeless -= residents;
             taxes[i] = tax(u.type(), u.level(), residents) * (100 + Math.min(100, 25 * markets)) / 100;
-            if (staffed[i] && u.type() == BuildingType.BANK) taxes[i] = 150 * u.level();
+            if (staffed[i] && u.type() == BuildingType.BANK) {
+                taxes[i] = Civicos.bankDailyIncome(u.level(), stock[Resource.GOLD.ordinal()]);
+            }
         }
 
         int[] net = new int[n];
@@ -289,7 +337,9 @@ public final class Economy {
                     if (stone && r == Resource.STONE) percent = percent * 120 / 100;
                     if (foundry && u.type() == BuildingType.MINE) percent = percent * 130 / 100;
                     if (broke) percent /= 2;
-                    out[r.ordinal()] = out[r.ordinal()] * percent / 100;
+                    out[r.ordinal()] = Moral.rendimiento(
+                            civic.production(Doctrina.production(out[r.ordinal()] * percent / 100, doctrine)),
+                            moral);
                 }
             } else if (staffed[i] && u.type() == BuildingType.COAL_PLANT) {
                 int burn = 5 * u.level();

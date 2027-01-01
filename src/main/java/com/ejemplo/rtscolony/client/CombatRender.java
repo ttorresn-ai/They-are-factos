@@ -48,7 +48,7 @@ final class CombatRender {
     static void reset() {
         effects.clear();
         shake = 0;
-        nextRadio = 0;
+        RADIO.reiniciar();
     }
 
     // ---------- Llegada de un evento ----------
@@ -86,7 +86,7 @@ final class CombatRender {
                 add(level, ParticleTypes.FLASH, p, Vec3.ZERO);
                 burst(level, ParticleTypes.SMOKE, p, 4, 0.05);
                 UnitKind gun = shooter(fx);
-                if (gun == UnitKind.SNIPER) {
+                if (gun == UnitKind.SNIPER || gun == UnitKind.CAZADOR) {
                     life = 10; // la estela se queda un momento
                     burst(level, ParticleTypes.CLOUD, p, 8, 0.08);
                     quake(p, 0.2F);
@@ -116,7 +116,27 @@ final class CombatRender {
                             new Vec3(jitter(r, 0.03), 0.07, jitter(r, 0.03)));
                 }
                 quake(p, 0.7F);
-                if (r.nextInt(3) == 0) UnitVoice.radio(RadioCombate.explosion(r.nextInt()));
+                if (r.nextInt(3) == 0 && RADIO.reservar(System.currentTimeMillis())) {
+                    UnitVoice.radio(RadioCombate.explosion(r.nextInt()));
+                }
+            }
+            case BAJA_ALIADA -> {
+                UnitKind fallen = UnitKind.values()[Math.floorMod(fx.data(), UnitKind.values().length)];
+                UnitVoice.say(fallen, UnitVoice.DEATH, null);
+                radioSituacion(RadioCombate.Situacion.BAJA_PROPIA, r);
+                return;
+            }
+            case HORDA -> {
+                radioSituacion(RadioCombate.Situacion.HORDA, r);
+                return;
+            }
+            case VICTORIA -> {
+                radioSituacion(RadioCombate.Situacion.VICTORIA, r);
+                return;
+            }
+            case RECARGA -> {
+                radioSituacion(RadioCombate.Situacion.RECARGA, r);
+                return;
             }
             case BOLT -> {
                 life = Math.max(3, (int) (p.distanceTo(fx.to()) / 4)); // 4 bloques por tick
@@ -165,6 +185,8 @@ final class CombatRender {
             return;
         }
         if (mc.isPaused()) return;
+        String pendiente = RADIO.latido(System.currentTimeMillis());
+        if (pendiente != null) UnitVoice.radio(pendiente);
         shake *= 0.82F;
         if (shake < 0.01F) shake = 0;
         for (Effect e : effects) {
@@ -205,7 +227,7 @@ final class CombatRender {
         return a.lerp(b, k).add(0, Math.sin(k * Math.PI) * Math.min(60, a.distanceTo(b) * 0.35), 0);
     }
 
-    private static long nextRadio;
+    private static final RadioCombate.Emisora RADIO = new RadioCombate.Emisora(12000);
 
     /** Qué tropa disparó: viaja en data. */
     private static UnitKind shooter(CombatFx.Fx fx) {
@@ -213,12 +235,22 @@ final class CombatRender {
         return UnitKind.values()[fx.data() % UnitKind.values().length];
     }
 
-    /** Partes por radio durante el tiroteo, como mucho uno cada 12 s. */
+    /** Partes por radio durante el tiroteo, como mucho uno cada 12 s; alterna tropa y contacto genérico. */
     private static void radio(RandomSource r, UnitKind kind) {
-        long now = System.currentTimeMillis();
-        if (now < nextRadio) return;
-        nextRadio = now + 12000;
-        UnitVoice.radio(RadioCombate.parte(kind, r.nextInt()));
+        long ahora = System.currentTimeMillis();
+        int seed = r.nextInt();
+        if ((seed & 1) == 0) {
+            if (!RADIO.reservar(ahora)) return;
+            UnitVoice.radio(RadioCombate.parte(kind, seed));
+        } else {
+            String line = RADIO.solicitar(RadioCombate.Situacion.CONTACTO, seed, ahora);
+            if (line != null) UnitVoice.radio(line);
+        }
+    }
+
+    private static void radioSituacion(RadioCombate.Situacion situacion, RandomSource r) {
+        String line = RADIO.solicitar(situacion, r.nextInt(), System.currentTimeMillis());
+        if (line != null) UnitVoice.radio(line);
     }
 
     private static void quake(Vec3 at, float force) {
@@ -274,7 +306,7 @@ final class CombatRender {
                         for (int i = -2; i <= 2; i++) {
                             beam(a, a.lerp(b.add(side.scale(i * 0.5)), Math.min(1, k + 0.4)), 0.025, 255, 200, 110, fade);
                         }
-                    } else if (gun == UnitKind.SNIPER) {
+                    } else if (gun == UnitKind.SNIPER || gun == UnitKind.CAZADOR) {
                         beam(a, b, 0.03, 220, 230, 255, fade);
                     }
                     beam(a.lerp(b, Math.max(0, k - 0.35)), a.lerp(b, Math.min(1, k + 0.35)), 0.05, 255, 225, 140, 220);

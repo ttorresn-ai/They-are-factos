@@ -176,8 +176,10 @@ public final class Possession {
         if (s != null) {
             s.load(data.getCompound("Unit"));
             if (died) {
-                Colony.get(level).release(s.getUUID());
-                Colony.get(level).log("Cayó en combate: " + s.kind().label);
+                Colony colony = Colony.get(level);
+                colony.release(s.getUUID());
+                colony.log("Cayó en combate: " + s.kind().label);
+                colony.parteBaja();
                 say(player, s.kind().label + " ha caído");
             } else {
                 if (player.level() == level) s.moveTo(player.getX(), player.getY(), player.getZ(), player.getYRot(), 0);

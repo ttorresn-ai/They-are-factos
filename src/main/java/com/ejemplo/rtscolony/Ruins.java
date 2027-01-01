@@ -143,7 +143,7 @@ public final class Ruins extends SavedData {
             Ruin ruin = entry.getValue();
             if (ruin.state == OWNED) { // cada 30 s rinde una parte de su botín
                 if (time % 600 == 0 && ruin.kind != RuinKind.HOUSE) {
-                    int[] yield = ruin.kind.loot(ruin.height, 0);
+                    int[] yield = ruin.kind.loot(ruin.height, 0, colony.difficulty());
                     for (int i = 0; i < yield.length; i++) yield[i] /= 20;
                     colony.addLoot(yield);
                 }
@@ -379,7 +379,7 @@ public final class Ruins extends SavedData {
             ruin.state = EMPTY;
             ruin.hp = ruin.maxHp();
             say(level, ruin.kind.label + " purgado: selecciónalo para repararlo"
-                    + colony.addLoot(ruin.kind.loot(ruin.height, danger(colony, ruin))));
+                    + colony.addLoot(ruin.kind.loot(ruin.height, danger(colony, ruin), colony.difficulty())));
             return;
         }
         ruin.state = DONE;
@@ -427,7 +427,7 @@ public final class Ruins extends SavedData {
                 targets.remove(entry.getKey());
                 ruin.state = EMPTY;
                 ruin.hp = ruin.maxHp();
-                say(level, ruin.kind.label + " purgado" + colony.addLoot(ruin.kind.loot(ruin.height, danger)));
+                say(level, ruin.kind.label + " purgado" + colony.addLoot(ruin.kind.loot(ruin.height, danger, colony.difficulty())));
             }
             setDirty();
             return danger;

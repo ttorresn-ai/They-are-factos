@@ -91,6 +91,9 @@ public final class CombatSim {
             case RIFLE -> gun("tacz:ak47", 9, 600, 0.25, 30, 2.6, true, false, 0, 0);
             // M4A1: automático, 800 rpm (1,5 ticks), daño 7, 20 % perforación.
             case ASSAULT -> gun("tacz:m4a1", 7, 800, 0.20, 30, 2.2, true, false, 0, 0);
+            // Carabinero: mismo M4A1, pero la unidad dispara a pulso cada 20 ticks (menor DPS, más aguante).
+            case CARABINERO -> new GunProfile("tacz:m4a1", 7, 800, 0.20, 30,
+                    (int) Math.ceil(2.2 * TPS), Math.max(kind.cooldown, 1200.0 / 800), false, 0, 0);
             // M249: automático, 750 rpm (1,6 ticks), daño 7,5, 30 % perforación, recarga 7,57 s.
             case GUNNER -> gun("tacz:m249", 7.5, 750, 0.30, 75, 7.57, true, false, 0, 0);
             // M870: 9 perdigones, 36 de daño total; recarga cartucho a cartucho (2,13 + 5 x 0,67 s).
@@ -99,6 +102,9 @@ public final class CombatSim {
                     false, 0, 0);
             // AWP: 50 de daño, 60 % perforación, cargador de 5, cerrojo + cooldown de unidad 30 ticks.
             case SNIPER -> new GunProfile("tacz:ai_awp", 50, 171, 0.60, 5,
+                    (int) Math.ceil(3.25 * TPS), Math.max(kind.cooldown, 1200.0 / 171), false, 0, 0);
+            // Cazador: mismo AWP con cooldown de unidad 26 ticks (dispara algo más seguido).
+            case CAZADOR -> new GunProfile("tacz:ai_awp", 50, 171, 0.60, 5,
                     (int) Math.ceil(3.25 * TPS), Math.max(kind.cooldown, 1200.0 / 171), false, 0, 0);
             // M320: 10 directo + 50 de explosión (radio 6), un cartucho y 3 s de recarga.
             case GRENADIER -> new GunProfile("tacz:m320", 10, 150, 0.0, 1,

@@ -43,7 +43,8 @@ final class AttackAnimations {
         if (kind.attack == UnitKind.Attack.GUN) {
             // Parado y apuntando, baja el cuerpo: el francotirador y la ametralladora, más.
             float low = aim * Mth.clamp(1 - moving * 4, 0, 1)
-                    * (kind == UnitKind.SNIPER || kind == UnitKind.GUNNER ? 1 : kind == UnitKind.MARSHAL ? 0 : 0.55F);
+                    * (kind == UnitKind.SNIPER || kind == UnitKind.CAZADOR || kind == UnitKind.GUNNER
+                            ? 1 : kind == UnitKind.MARSHAL ? 0 : 0.55F);
             crouch(m, low);
             aimArm(right, aim, level, yaw - 0.1F);
             if (kind != UnitKind.MARSHAL) aimArm(left, aim, level, yaw + 0.6F); // la pistola va a una mano

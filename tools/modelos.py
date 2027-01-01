@@ -218,6 +218,10 @@ UNITS = {
  "marshal": U("Alguacil", human(NAVY, DARK) + cap(NAVY) + vest(DARK, NAVY) + [B("body", -3, 1, -5, 2, 2, 1, GOLD)]),
  "assault": U("Asalto", human(DARK, STEEL) + combat_helmet(DARK, nvg=True) + mask(DARK) + vest(STEEL, DARK) + pads(DARK) + pack(DARK)),
  "gunner": U("Ametrallador", human(OLIVE, BROWN) + combat_helmet(OLIVE) + vest(OLIVE, TAN) + ammo_belt() + pack(OLIVE, 10, 11, 5) + pads(OLIVE)),
+ "carabinero": U("Carabinero", human(TAN, OLIVE) + combat_helmet(BROWN) + vest(OLIVE, TAN) + pads(TAN)
+                 + pack(BROWN, 7, 8, 4) + [B("body", -3, 1, -5, 2, 2, 1, GOLD), B("head", -1, -11, -5, 2, 1, 1, GOLD)]),
+ "cazador": U("Cazador", human(GREEN, BROWN) + brim(BROWN, OLIVE) + goggles(DARK) + vest(OLIVE, TAN)
+              + pack(GREEN, 7, 9, 4) + [B("body", 2, 1, -5, 2, 3, 1, GOLD)]),
  "driver": U("Conductor", human(LEATHER, DARK) + cap(BROWN) + goggles(STEEL) + vest(BROWN, TAN)),
  "engineer": U("Ingeniero", human(ORANGE, BLUE) + helmet(GOLD) + goggles(CYAN) + pack(STEEL, 10, 10, 5)
                + [B("body", 3, -6, 4, 1, 7, 1, IRON), B("right_arm", -2, 9, -4, 3, 2, 8, IRON),

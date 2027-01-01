@@ -35,7 +35,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public final class Radar extends SavedData {
     /** Por nivel 1, 2 y 3. */
-    private static final int[] RANGE = {400, 650, 900};
     private static final int[] SIGNAL_EVERY = {9600, 7200, 4800}; // ticks entre señales de civiles
     private static final int FIRST_SIGNAL = 1200, SIGNAL_LIFE = 48000, MAX_SIGNALS = 3, NEAREST = 250;
     private static final int REACH = 24;         // a esta distancia una tropa rescata
@@ -47,6 +46,9 @@ public final class Radar extends SavedData {
     /** Una horda vista desde fuera. approaching: se sabe que va hacia la ciudad. */
     public record Sighting(String id, double x, double z, int count, List<RadarNet.Part> parts,
                            boolean approaching, boolean estimated) {}
+
+    /** Objetivo marcado desde la Torre de Radar para que los silos lo bombardeen (T39). */
+    public record Target(int x, int z) {}
 
     private static final class Signal {
         int x, z, people;
@@ -71,6 +73,8 @@ public final class Radar extends SavedData {
     private Map<String, Track> tracks = new LinkedHashMap<>(); // no se guarda
     private int sequence;
     private boolean wasOnline;
+    private boolean targetSet;
+    private int targetX, targetZ;
 
     public static Radar get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(
@@ -95,6 +99,10 @@ public final class Radar extends SavedData {
             CompoundTag e = (CompoundTag) t;
             r.convoys.add(new Convoy(e.getLong("arrives"), e.getInt("people")));
         }
+        // T39: ausentes en partidas anteriores = sin objetivo marcado.
+        r.targetSet = tag.getBoolean("targetSet");
+        r.targetX = tag.getInt("targetX");
+        r.targetZ = tag.getInt("targetZ");
         return r;
     }
 
@@ -121,7 +129,45 @@ public final class Radar extends SavedData {
             coming.add(e);
         }
         tag.put("convoys", coming);
+        tag.putBoolean("targetSet", targetSet);
+        tag.putInt("targetX", targetX);
+        tag.putInt("targetZ", targetZ);
         return tag;
+    }
+
+    /** Objetivo de bombardeo marcado desde el radar, o null si no hay ninguno. */
+    public Target target() {
+        return targetSet ? new Target(targetX, targetZ) : null;
+    }
+
+    /** Marca coordenadas para que los silos de misiles en alcance las bombardeen; valida radar y distancia. */
+    public String markTarget(ServerLevel level, int x, int z) {
+        Colony.RadarSite site = Colony.get(level).radar();
+        if (site == null) {
+            return "Radar sin servicio: necesita una Torre de Radar sana y con luz";
+        }
+        double distance = Math.hypot(x - site.center().getX(), z - site.center().getZ());
+        if (!Lategame.validRadarTarget(site.level(), distance)) {
+            return "Objetivo fuera de alcance del radar (" + Lategame.radarRange(site.level()) + " m) o demasiado cerca ("
+                    + Lategame.RADAR_MIN_TARGET_DISTANCE + " m mínimo)";
+        }
+        if (!level.getWorldBorder().isWithinBounds(new BlockPos(x, 64, z))) {
+            return "El objetivo queda fuera del mundo";
+        }
+        targetSet = true;
+        targetX = x;
+        targetZ = z;
+        setDirty();
+        return "Radar: objetivo marcado en X " + x + ", Z " + z
+                + ". Los silos de misiles en alcance dispararán ahí (10 hierro y 10 carbón por misil)";
+    }
+
+    /** Quita el objetivo de bombardeo. */
+    public String clearTarget() {
+        if (!targetSet) return "El radar no tiene ningún objetivo marcado";
+        targetSet = false;
+        setDirty();
+        return "Radar: objetivo cancelado";
     }
 
     public void tick(ServerLevel level) {
@@ -144,7 +190,8 @@ public final class Radar extends SavedData {
             return;
         }
         wasOnline = true;
-        int tier = Math.max(1, Math.min(3, radar.level())) - 1, range = RANGE[tier];
+        int radarLevel = Lategame.radarLevel(radar.level());
+        int tier = radarLevel - 1, range = Lategame.radarRange(radarLevel);
 
         if (nextSignal < 0) {
             nextSignal = time + FIRST_SIGNAL;
@@ -156,8 +203,8 @@ public final class Radar extends SavedData {
             nextSignal = time + every / 2 + level.getRandom().nextInt(every);
             setDirty();
         }
-        if (time % 40 == 0) scan(level, radar.center(), hall, range, time);
-        report(level, colony, hall, range);
+        if (time % 40 == 0) scan(level, radar.center(), hall, range, time, radarLevel);
+        report(level, colony, hall, range, radarLevel);
     }
 
     // ---------- Civiles ----------
@@ -226,7 +273,7 @@ public final class Radar extends SavedData {
 
     // ---------- Hordas ----------
 
-    private void scan(ServerLevel level, BlockPos radar, BlockPos hall, int range, long time) {
+    private void scan(ServerLevel level, BlockPos radar, BlockPos hall, int range, long time, int radarLevel) {
         List<Sighting> seen = new ArrayList<>(groups(level, hall));
         if (ModList.get().isLoaded("hordes_overhaul")) {
             seen.addAll(com.ejemplo.rtscolony.compat.HordeRadar.waves(level, hall));
@@ -261,7 +308,7 @@ public final class Radar extends SavedData {
             t.time = time;
             t.incoming = s.approaching() || t.speed > 0.4 || distance < 64;
             tracks.put(id, t);
-            warn(level, hall, t);
+            warn(level, hall, t, radarLevel);
         }
     }
 
@@ -324,20 +371,24 @@ public final class Radar extends SavedData {
         return (long) x << 32 | z & 0xffffffffL;
     }
 
-    private void warn(ServerLevel level, BlockPos hall, Track t) {
+    private void warn(ServerLevel level, BlockPos hall, Track t, int radarLevel) {
         if (!t.incoming) return;
         int eta = eta(t);
+        int lead = Lategame.radarWarningLeadSeconds(radarLevel);
         String where = "al " + bearing(hall, t.seen.x(), t.seen.z()) + " a " + Math.round(t.distance) + " m";
         if (!t.warned) {
             t.warned = true;
             say(level, "Radar: una horda " + where + " se dirige a la ciudad", ChatFormatting.RED);
             sound(level, SoundEvents.RAID_HORN.value());
             AvisosVoz.horda(level, VozEpica.Aviso.HORDA_1);
-        } else if (!t.warnedClose && eta >= 0 && eta <= 60) {
+            CombatFx.send(level, CombatFx.Kind.HORDA, Vec3.atCenterOf(hall));
+        } else if (!t.warnedClose && eta >= 0 && eta <= lead) {
             t.warnedClose = true;
-            say(level, "Radar: la horda " + where + " llega en menos de un minuto", ChatFormatting.RED);
+            String when = lead >= 120 ? "en unos " + (lead / 60) + " minutos" : "en menos de un minuto";
+            say(level, "Radar: la horda " + where + " llega " + when, ChatFormatting.RED);
             sound(level, SoundEvents.RAID_HORN.value());
             AvisosVoz.horda(level, VozEpica.Aviso.HORDA_2);
+            CombatFx.send(level, CombatFx.Kind.HORDA, Vec3.atCenterOf(hall));
         }
     }
 
@@ -348,7 +399,7 @@ public final class Radar extends SavedData {
     // ---------- Reconocimiento e informe ----------
 
     /** Cada explorador contratado investiga un contacto a la vez, empezando por el más cercano. */
-    private void report(ServerLevel level, Colony colony, BlockPos hall, int range) {
+    private void report(ServerLevel level, Colony colony, BlockPos hall, int range, int radarLevel) {
         int scouts = colony.hired(UnitKind.SCOUT);
         List<Vec3> eyes = new ArrayList<>();
         for (Entity e : level.getAllEntities()) {
@@ -356,7 +407,8 @@ public final class Radar extends SavedData {
         }
         VirtualArmy.get(level).positions(UnitKind.SCOUT, eyes);
 
-        int free = scouts;
+        // La torre de nivel 2+ identifica contactos por sí misma (exploradores virtuales de T39).
+        int free = scouts + Lategame.radarPassiveScouts(radarLevel);
         List<Track> hordes = tracks.values().stream()
                 .sorted(Comparator.comparing((Track t) -> !t.incoming).thenComparingDouble(t -> t.distance)).toList();
         for (Track t : hordes) {
@@ -396,6 +448,12 @@ public final class Radar extends SavedData {
         // Sobrevivientes de CityWorld que caen dentro del alcance.
         for (int[] r : Ruins.get(level).survivors(hall.getX(), hall.getZ(), range)) {
             contacts.add(new RadarNet.Contact(RadarNet.CIVILS, r[0], r[1], r[2], -1, false, false, 100, List.of()));
+        }
+        // Caja de suministros caída (T30): número de guardianes como count.
+        Suministros.Activo supply = SuministrosMundo.get(level).active();
+        if (supply != null) {
+            contacts.add(new RadarNet.Contact(RadarNet.SUMINISTROS, supply.x(), supply.z(),
+                    supply.guardianes(), -1, false, false, 100, List.of()));
         }
         PacketDistributor.sendToAllPlayers(
                 new RadarNet.State(true, range, hall.getX(), hall.getZ(), scouts, contacts));

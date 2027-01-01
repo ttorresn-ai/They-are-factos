@@ -50,7 +50,7 @@ ESTADO = DOCS / "AUTONOMO_ESTADO.md"
 BITACORA = DOCS / "AUTONOMO_LOG.md"
 DEFAULT_MODS = Path.home() / "AppData" / "Roaming" / ".minecraft" / "versions" / "mymod" / "mods"
 
-MIN_USD = float(os.environ.get("RTS_PRESUPUESTO_MIN_USD", "0.50"))
+MIN_USD = float(os.environ.get("RTS_PRESUPUESTO_MIN_USD", "0.00"))
 MIN_CREDITOS = float(os.environ.get("RTS_CREDITOS_MIN", "6000"))
 AGENTE_TIMEOUT = int(os.environ.get("RTS_AGENTE_TIMEOUT", "1800"))
 REINTENTOS = int(os.environ.get("RTS_REINTENTOS", "2"))

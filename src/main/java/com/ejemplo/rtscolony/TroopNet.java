@@ -1,7 +1,9 @@
 package com.ejemplo.rtscolony;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -21,7 +23,8 @@ public final class TroopNet {
     /** Tropas propias conocidas por el cliente. */
     public static List<Unit> units = List.of();
 
-    public record Unit(UUID id, double x, double y, double z, int kind, float health, float maxHealth, int stance, int posture) {}
+    public record Unit(UUID id, double x, double y, double z, int kind, float health, float maxHealth, int stance,
+            int posture, boolean rearguard) {}
 
     public record Troops(List<Unit> list) implements CustomPacketPayload {
         public static final Type<Troops> TYPE = TroopNet.type("troops");
@@ -38,13 +41,15 @@ public final class TroopNet {
                         buf.writeFloat(u.maxHealth());
                         buf.writeVarInt(u.stance());
                         buf.writeVarInt(u.posture());
+                        buf.writeBoolean(u.rearguard());
                     }
                 },
                 buf -> {
                     List<Unit> list = new ArrayList<>();
                     for (int i = buf.readVarInt(); i > 0; i--) {
                         list.add(new Unit(buf.readUUID(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
-                                buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readVarInt(), buf.readVarInt()));
+                                buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readVarInt(), buf.readVarInt(),
+                                buf.readBoolean()));
                     }
                     return new Troops(list);
                 });
@@ -332,6 +337,22 @@ public final class TroopNet {
         }
     }
 
+    /** Marca o desmarca a las tropas como retaguardia (T35). */
+    public record SetRearguard(List<UUID> ids, boolean rearguard) implements CustomPacketPayload {
+        public static final Type<SetRearguard> TYPE = TroopNet.type("rearguard");
+        public static final StreamCodec<RegistryFriendlyByteBuf, SetRearguard> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    writeIds(buf, p.ids);
+                    buf.writeBoolean(p.rearguard);
+                },
+                buf -> new SetRearguard(readIds(buf), buf.readBoolean()));
+
+        @Override
+        public Type<SetRearguard> type() {
+            return TYPE;
+        }
+    }
+
     public record Recruit(int cx, int cz, int kind) implements CustomPacketPayload {
         public static final Type<Recruit> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath(RtsColony.MODID, "recruit"));
@@ -431,6 +452,12 @@ public final class TroopNet {
             com.ejemplo.rtscolony.army.VirtualArmy.get(player.serverLevel())
                     .posture(player, payload.ids(), payload.posture());
         }));
+        registrar.playToServer(SetRearguard.TYPE, SetRearguard.CODEC, (payload, context) -> context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player) || !allowed(player)) return;
+            com.ejemplo.rtscolony.army.Army.rearguard(player, payload.ids(), payload.rearguard());
+            com.ejemplo.rtscolony.army.VirtualArmy.get(player.serverLevel())
+                    .rearguard(player, payload.ids(), payload.rearguard());
+        }));
         registrar.playToServer(Reform.TYPE, Reform.CODEC, (payload, context) -> context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player) || !allowed(player)) return;
             com.ejemplo.rtscolony.army.Army.reform(player, payload.ids(), payload.formation());
@@ -490,19 +517,39 @@ public final class TroopNet {
         player.displayClientMessage(Component.literal(message), true);
     }
 
-    /** Cada segundo manda a cada jugador sus unidades cargadas. */
+    private static final SyncGate.PerPlayer<Troops> SENT = new SyncGate.PerPlayer<>();
+
+    /** Cada segundo manda a cada jugador sus unidades cargadas, solo si cambiaron. */
     static void sync(ServerLevel level) {
         if (level.getGameTime() % 20 != 0) return;
-        for (ServerPlayer player : level.players()) {
-            List<Unit> mine = new ArrayList<>();
-            for (Entity e : level.getAllEntities()) {
-                if (e instanceof com.ejemplo.rtscolony.army.SoldierEntity s && player.getUUID().equals(s.getOwnerUUID())) {
-                    mine.add(new Unit(e.getUUID(), e.getX(), e.getY(), e.getZ(), s.kind().ordinal(),
-                            s.getHealth(), s.getMaxHealth(), s.stance(), s.posture()));
+        List<ServerPlayer> players = level.players();
+        if (players.isEmpty()) {
+            SENT.retain(List.of());
+            return;
+        }
+        // Un solo recorrido de entidades para todos los jugadores (antes era uno por jugador).
+        Map<UUID, List<Unit>> owned = new HashMap<>();
+        for (Entity e : level.getAllEntities()) {
+            if (e instanceof com.ejemplo.rtscolony.army.SoldierEntity s) {
+                UUID owner = s.getOwnerUUID();
+                if (owner != null) {
+                    owned.computeIfAbsent(owner, k -> new ArrayList<>())
+                            .add(new Unit(e.getUUID(), e.getX(), e.getY(), e.getZ(), s.kind().ordinal(),
+                                    s.getHealth(), s.getMaxHealth(), s.stance(), s.posture(), s.rearguard()));
                 }
             }
-            com.ejemplo.rtscolony.army.VirtualArmy.get(level).addTo(player, mine);
-            PacketDistributor.sendToPlayer(player, new Troops(mine));
         }
+        var virtual = com.ejemplo.rtscolony.army.VirtualArmy.get(level);
+        List<UUID> online = new ArrayList<>(players.size());
+        for (ServerPlayer player : players) {
+            UUID id = player.getUUID();
+            online.add(id);
+            List<Unit> mine = owned.get(id);
+            if (mine == null) mine = new ArrayList<>();
+            virtual.addTo(player, mine);
+            Troops packet = new Troops(mine);
+            if (SENT.shouldSend(id, packet)) PacketDistributor.sendToPlayer(player, packet);
+        }
+        SENT.retain(online);
     }
 }

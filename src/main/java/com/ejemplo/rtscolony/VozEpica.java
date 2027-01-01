@@ -17,7 +17,19 @@ public final class VozEpica {
                 4800, 0xFFA8D672),
         DERROTA("aviso.derrota_1", "rtscolony:voice/aviso_derrota_1",
                 "Han perforado el perímetro. Replegarse al ayuntamiento. ¡No todo está perdido!",
-                5700, 0xFFFF6B5E);
+                5700, 0xFFFF6B5E),
+        INVESTIGACION("aviso.investigacion_1", "rtscolony:voice/aviso_investigacion_1",
+                "¡Investigación completada! La colonia domina una tecnología nueva. Ajusten defensas y preparen el siguiente avance.",
+                9000, 0xFF9FD8E8),
+        NIDO("aviso.nido_1", "rtscolony:voice/aviso_nido_1",
+                "¡Nido destruido! El foco de infección ha caído. Saqueen lo que quede y refuercen la posición.",
+                8600, 0xFFA8D672),
+        HORDA_CONTENIDA("aviso.horda_contenida_1", "rtscolony:voice/aviso_horda_contenida_1",
+                "¡Horda contenida! El ataque se rompió contra el perímetro. Reagrupen heridos y reparen las defensas.",
+                6300, 0xFFFFD27A),
+        PRIMERA_NOCHE("aviso.primera_noche_1", "rtscolony:voice/aviso_primera_noche_1",
+                "Cae la primera noche sobre la Frontera. Cierren filas, apaguen las luces y mantengan la guardia despierta.",
+                7100, 0xFFFFB454);
 
         private final String evento;
         private final String sonido;

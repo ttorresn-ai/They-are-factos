@@ -94,12 +94,14 @@ public final class Nests extends SavedData {
     public void tick(ServerLevel level) {
         long time = level.getGameTime();
         if (time % 20 != 0 || level.getDifficulty() == Difficulty.PEACEFUL) return;
-        List<Colony.Site> sites = Colony.get(level).sites();
+        Colony colony = Colony.get(level);
+        Dificultad dificultad = colony.difficulty();
+        List<Colony.Site> sites = colony.sites();
         BlockPos hall = sites.stream().filter(Colony.Site::townHall).map(Colony.Site::center).findFirst().orElse(null);
-        if (time % 100 == 0) explore(level, hall);
+        if (time % 100 == 0) explore(level, hall, dificultad);
         if (hall != null) {
             keepAway(hall, sites);
-            schedule(level, hall, time);
+            schedule(level, hall, time, dificultad);
         }
         double far = Math.max(64, (level.getServer().getPlayerList().getSimulationDistance() - 1) * 16);
         retire(level, far);
@@ -112,7 +114,7 @@ public final class Nests extends SavedData {
         setDirty();
     }
 
-    private void explore(ServerLevel level, BlockPos hall) {
+    private void explore(ServerLevel level, BlockPos hall, Dificultad dificultad) {
         List<net.minecraft.world.phys.Vec3> eyes = new ArrayList<>();
         VirtualArmy.get(level).positions(null, eyes);
         for (ServerPlayer p : level.players()) {
@@ -134,8 +136,8 @@ public final class Nests extends SavedData {
                     n.id = ++sequence;
                     n.x = x;
                     n.z = z;
-                    n.size = n.waiting = (int) Math.min(MAX_SIZE,
-                            30 + distance / 20 + 3 * (level.getDayTime() / 24000L));
+                    int rawSize = (int) Math.min(MAX_SIZE, 30 + distance / 20 + 3 * (level.getDayTime() / 24000L));
+                    n.size = n.waiting = Math.min(MAX_SIZE, dificultad.hordeSize(rawSize));
                     nests.put(n.id, n);
                 }
             }
@@ -155,8 +157,8 @@ public final class Nests extends SavedData {
         }
     }
 
-    private void schedule(ServerLevel level, BlockPos hall, long time) {
-        if (nextAttack < 0) nextAttack = time + FIRST_ATTACK;
+    private void schedule(ServerLevel level, BlockPos hall, long time, Dificultad dificultad) {
+        if (nextAttack < 0) nextAttack = time + dificultad.hordeInterval(FIRST_ATTACK);
         if (time < nextAttack || nests.values().stream().anyMatch(n -> n.attacking)) return;
         List<Nest> options = nests.values().stream()
                 .filter(n -> Math.hypot(n.x - hall.getX(), n.z - hall.getZ()) < 2500).toList();
@@ -169,9 +171,13 @@ public final class Nests extends SavedData {
             }
         }
         FronteraDots.get(level).attackNest(n.id, hall);
-        nextAttack = time + EVERY / 2 + level.getRandom().nextInt(EVERY);
+        nextAttack = time + dificultad.hordeInterval(EVERY / 2 + level.getRandom().nextInt(EVERY));
         say(level, "¡Una horda de " + (n.waiting + n.out) + " marcha hacia la ciudad desde X "
                 + (int) n.x + ", Z " + (int) n.z + "!", ChatFormatting.RED);
+        Colony colony = Colony.get(level);
+        colony.log(level, "Horda en marcha: " + (n.waiting + n.out)
+                + " infectados avanzan hacia la colonia desde X " + (int) n.x + ", Z " + (int) n.z);
+        colony.parteHorda();
         for (ServerPlayer p : level.players()) {
             p.playNotifySound(SoundEvents.RAID_HORN.value(), SoundSource.HOSTILE, 1.5F, 0.8F);
         }
@@ -284,10 +290,17 @@ public final class Nests extends SavedData {
     private void checkCleared(ServerLevel level, Nest n) {
         if (n.waiting + n.out > 0 || nests.remove(n.id) == null) return;
         int wood = n.size, stone = n.size / 2, food = n.size / 2;
-        Colony.get(level).reward(wood, stone, food);
+        Colony colony = Colony.get(level);
+        colony.reward(wood, stone, food);
+        colony.nestCleared(level, n.attacking);
         say(level, "Horda exterminada: +" + wood + " madera, +" + stone + " piedra, +" + food + " comida",
                 ChatFormatting.GREEN);
-        AvisosVoz.victoria(level);
+        if (n.attacking) {
+            AvisosVoz.hordaContenida(level);
+            CombatFx.send(level, CombatFx.Kind.VICTORIA, new net.minecraft.world.phys.Vec3(n.x, 64, n.z));
+        } else {
+            AvisosVoz.nido(level);
+        }
     }
 
     private static boolean playerNear(ServerLevel level, double x, double z, double range) {

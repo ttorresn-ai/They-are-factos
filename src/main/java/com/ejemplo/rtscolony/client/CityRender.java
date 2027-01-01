@@ -97,7 +97,9 @@ final class CityRender {
             case TOWN_HALL -> {
                 flag(roof.add(-3, 0, 0), 4, 0x2f6fd1, time);
                 flag(roof.add(3, 0, 0), 4, 0xd1a23a, time + 7);
-                clock(new Vec3(mx, y + s.top - 2.5, z + s.maxZ + 0.08), level);
+                // En el frontón sobre la puerta. No sirve s.maxZ: el alero sobresale dos bloques de la fachada.
+                // El Ayuntamiento nunca se gira, así que la fachada siempre es la fila 26 de la plantilla.
+                clock(new Vec3(mx, y + 4 * s.info.level() + 3.5, z + 27.08), level);
             }
             case BARRACKS, RIFLE_RANGE -> flag(new Vec3(x + s.minX + 1, y + s.top, z + s.minZ + 1), 4, 0xb5352b, time);
             case SCHOOL -> flag(roof, 3, 0x4e8c4a, time);
@@ -110,7 +112,7 @@ final class CityRender {
             }
             case AIR_DEFENSE, AIRPORT, WAR_LAB -> radar(roof, time * 0.07);
             case HELIPAD -> windsock(new Vec3(x + 2, y + 1, z + 2), time);
-            case MARKET -> {
+            case MARKET, SHOP -> {
                 bunting(x, y + 5, z, s.side, time);
                 stall(new Vec3(x + 2, y + 1, z + 2), 0xd9503f, time);
                 stall(new Vec3(x + s.side - 2, y + 1, z + s.side - 2), 0x3b6fb5, time + 9);

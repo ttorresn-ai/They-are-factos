@@ -91,7 +91,7 @@ public final class FronteraNoise {
         }
         if (zone == null) ZONES.add(zone = new Zone(pos.immutable()));
         zone.pos = pos.immutable();
-        if (zone.cooldown == 0) zone.level += loudness;
+        if (zone.cooldown == 0) zone.level += Colony.get(level).difficulty().noise(loudness);
     }
 
     private static void playerShot(EntityJoinLevelEvent event) {
@@ -135,6 +135,7 @@ public final class FronteraNoise {
             }
         }
         if (rest > 0) rest--;
+        int cooldown = Colony.get(level).difficulty().hordeInterval(COOLDOWN_SECONDS);
         for (var it = ZONES.iterator(); it.hasNext(); ) {
             Zone z = it.next();
             if (z.cooldown > 0) z.cooldown--;
@@ -144,9 +145,9 @@ public final class FronteraNoise {
                 launch(level, z, horde);
                 z.level = 0;
                 z.warned = false;
-                z.cooldown = COOLDOWN_SECONDS;
+                z.cooldown = cooldown;
                 z.hordes++;
-                rest = COOLDOWN_SECONDS;
+                rest = cooldown;
             } else if (z.level >= limit / 2 && !z.warned) {
                 z.warned = true;
                 announce(level, "Haces demasiado ruido... algo se está moviendo", ChatFormatting.GOLD);
@@ -179,11 +180,15 @@ public final class FronteraNoise {
         BlockPos source = zone.pos;
         announce(level, "¡Una horda oyó el ruido! (" + source.getX() + ", " + source.getZ() + ")",
                 ChatFormatting.RED);
+        Colony colony = Colony.get(level);
+        colony.log(level, "Horda atraída por el ruido en X " + source.getX() + ", Z " + source.getZ());
+        colony.parteHorda();
         for (ServerPlayer p : level.players()) {
             p.playNotifySound(SoundEvents.RAID_HORN.value(), SoundSource.HOSTILE, 1.5F, 0.8F);
         }
         AvisosVoz.horda(level, VozEpica.Aviso.HORDA_1);
-        int room = FronteraHorde.maxMarchers() - marching - ARRIVALS.size();
+        CombatFx.send(level, CombatFx.Kind.HORDA, Vec3.atCenterOf(source));
+        int room = FronteraHorde.maxMarchers(level) - marching - ARRIVALS.size();
         for (Mob mob : horde) {
             if (room <= 0) break;
             if (!isMarching(mob, level.getGameTime())
@@ -197,14 +202,14 @@ public final class FronteraNoise {
 
         // Refuerzos: cuantos más lejos del inicio y más veces repitas en la zona, más.
         float danger = FronteraPopulation.danger(source.getX(), source.getZ());
-        int size = Math.min(room, Math.round((25 + 50 * danger) * (1 + 0.5F * Math.min(2, zone.hordes))));
+        int baseSize = Math.round((25 + 50 * danger) * (1 + 0.5F * Math.min(2, zone.hordes)));
+        int size = Math.min(room, colony.difficulty().hordeSize(baseSize));
         RandomSource random = level.getRandom();
         double heading = random.nextDouble() * Math.PI * 2;
         for (int tries = 0; size > 0 && tries < 600; tries++) {
             if (tries % 100 == 99) heading = random.nextDouble() * Math.PI * 2; // ese lado no sirve
             double angle = heading + (random.nextDouble() - 0.5) * 0.7, far = 56 + random.nextInt(32);
             BlockPos spot = source.offset((int) (Math.cos(angle) * far), 0, (int) (Math.sin(angle) * far));
-            Colony colony = Colony.get(level);
             if (colony.safe(spot.getX(), spot.getZ())) { // sale fuera de la zona segura, por ese mismo lado
                 BlockPos center = colony.safeCenter();
                 double out = Colony.SAFE_RADIUS + 4 + random.nextInt(24);

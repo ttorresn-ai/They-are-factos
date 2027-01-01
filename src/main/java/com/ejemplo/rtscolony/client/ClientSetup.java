@@ -41,6 +41,12 @@ public final class ClientSetup {
     private static final KeyMapping COMBAT = new KeyMapping("key.rtscolony.combate",
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "key.categories.rtscolony");
 
+    private static final KeyMapping AYUDA = new KeyMapping("key.rtscolony.ayuda",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F2, "key.categories.rtscolony");
+
+    private static final KeyMapping MISIONES = new KeyMapping("key.rtscolony.misiones",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, "key.categories.rtscolony");
+
     @SubscribeEvent
     static void keys(RegisterKeyMappingsEvent event) {
         event.register(TALK);
@@ -48,6 +54,8 @@ public final class ClientSetup {
         event.register(COMBAT);
         event.register(OPEN);
         event.register(LIFE);
+        event.register(AYUDA);
+        event.register(MISIONES);
         event.register(ControlClient.KEY);
     }
 
@@ -87,8 +95,15 @@ public final class ClientSetup {
             }
             CombatRender.tick();
             CityLife.tick();
+            TutorialScreen.offerOnce(mc);
             while (OPEN.consumeClick()) {
                 if (mc.player != null && mc.screen == null) mc.setScreen(new RtsScreen());
+            }
+            while (AYUDA.consumeClick()) {
+                if (mc.player != null && mc.screen == null) mc.setScreen(new AyudaScreen(null));
+            }
+            while (MISIONES.consumeClick()) {
+                if (mc.player != null && mc.screen == null) mc.setScreen(new MisionesScreen(null));
             }
             while (VOICE.consumeClick()) {
                 if (mc.player == null || mc.screen != null) continue;
