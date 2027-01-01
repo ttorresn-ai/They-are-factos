@@ -62,6 +62,11 @@ public final class AiService {
 
     private AiService() {}
 
+    /** Al cerrar el mundo, las respuestas pendientes ya no llegan: nadie queda "ocupado". */
+    public static void resetBusy() {
+        BUSY.clear();
+    }
+
     private record Settings(AiClient.Config chat, AiClient.Config hearing, String hearingModel,
                             String voiceProvider, String voiceUrl, String voiceModel, String voiceKey,
                             String voiceMap, Path voiceCache) {}

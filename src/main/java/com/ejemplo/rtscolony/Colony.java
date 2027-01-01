@@ -1704,7 +1704,7 @@ public class Colony extends SavedData {
         if (!b.complete) return "Aún está en obra";
         int missing = b.maxHealth() - b.health + b.maxDefense() - b.defense;
         if (missing == 0 && !b.infected) return "No necesita reparación";
-        int cost = (missing / 4 + (b.infected ? 50 : 0)) * (b.infected && b.biomass > 0 ? 3 : 1);
+        int cost = Reparacion.precio(missing, b.infected, b.biomass > 0);
         if (wood < cost || stone < cost) return "Necesitas " + cost + " de madera y de piedra";
         wood -= cost;
         stone -= cost;
@@ -2312,7 +2312,8 @@ public class Colony extends SavedData {
             for (Building b : buildings) {
                 infos.add(new Network.Info(b.type.ordinal(), b.cx, b.cz, b.level,
                         buildingHeight(level, b),
-                        b.defense, b.maxDefense(), b.health, b.maxHealth(), b.complete, b.infected, b.paused));
+                        b.defense, b.maxDefense(), b.health, b.maxHealth(), b.complete, b.infected, b.paused,
+                        b.biomass > 0));
             }
             Network.Buildings buildingsPacket = new Network.Buildings(infos);
             if (buildingsGate.shouldSend(buildingsPacket)) PacketDistributor.sendToAllPlayers(buildingsPacket);

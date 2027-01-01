@@ -183,7 +183,10 @@ public final class AiNet {
         }));
         registrar.playToServer(PlacePlan.TYPE, PlacePlan.CODEC, (p, context) -> context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player) || !allowed(player)) return;
-            if (!player.blockPosition().closerThan(p.pos(), 160)) return;
+            if (!player.blockPosition().closerThan(p.pos(), 160)) {
+                player.displayClientMessage(Component.literal(com.ejemplo.rtscolony.Network.LEJOS), true);
+                return;
+            }
             AiData.Plan plan = AiData.get(player.serverLevel()).plan(p.plan());
             if (plan == null) return;
             BuildingType type = plan.size() == 2 ? BuildingType.DESIGN_BIG : BuildingType.DESIGN_SMALL;

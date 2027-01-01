@@ -76,6 +76,11 @@ public final class SyncGate<T> {
             return true;
         }
 
+        /** Olvida a un jugador: el próximo estado se le envía aunque no haya cambiado. */
+        public void forget(UUID player) {
+            sent.remove(player);
+        }
+
         /** Olvida a los jugadores que ya no están para que al volver reciban el estado. */
         public void retain(Collection<UUID> online) {
             sent.keySet().retainAll(online);

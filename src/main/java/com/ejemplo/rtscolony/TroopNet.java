@@ -519,6 +519,11 @@ public final class TroopNet {
 
     private static final SyncGate.PerPlayer<Troops> SENT = new SyncGate.PerPlayer<>();
 
+    /** El cliente vacía sus tropas al salir: al volver a entrar hay que mandárselas de nuevo. */
+    static void resend(UUID player) {
+        SENT.forget(player);
+    }
+
     /** Cada segundo manda a cada jugador sus unidades cargadas, solo si cambiaron. */
     static void sync(ServerLevel level) {
         if (level.getGameTime() % 20 != 0) return;

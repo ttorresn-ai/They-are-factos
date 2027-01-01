@@ -231,6 +231,10 @@ public class RtsColony {
                 com.ejemplo.rtscolony.ai.AiService.forget(e.getEntity()));
         NeoForge.EVENT_BUS.addListener(CombatFx::damaged);
         NeoForge.EVENT_BUS.addListener(CombatFx::died);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e) ->
+                TroopNet.resend(e.getEntity().getUUID()));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) ->
+                com.ejemplo.rtscolony.ai.AiService.resetBusy());
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
             DayCycle.tick(e.getServer().overworld());
             Colony.get(e.getServer().overworld()).tick(e.getServer().overworld());

@@ -88,6 +88,17 @@ class SyncGateTest {
     }
 
     @Test
+    void perPlayerForgetResendsSameStateAfterRelog() {
+        SyncGate.PerPlayer<List<String>> sent = new SyncGate.PerPlayer<>();
+        UUID a = new UUID(6, 6), b = new UUID(7, 7);
+        assertTrue(sent.shouldSend(a, List.of("u1")));
+        assertTrue(sent.shouldSend(b, List.of("u2")));
+        sent.forget(a);
+        assertTrue(sent.shouldSend(a, List.of("u1")));
+        assertFalse(sent.shouldSend(b, List.of("u2")));
+    }
+
+    @Test
     void sameCellsComparesContentNotReferences() {
         List<int[]> a = List.of(new int[] {1, 2}, new int[] {-3, 4, 5});
         List<int[]> b = List.of(new int[] {1, 2}, new int[] {-3, 4, 5});

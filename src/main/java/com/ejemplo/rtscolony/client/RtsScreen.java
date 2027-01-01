@@ -929,7 +929,7 @@ public class RtsScreen extends Screen {
 
     private static int repairCost(Network.Info info) {
         int damage = info.maxHealth() - info.health() + info.maxDefense() - info.defense();
-        return damage / 4 + (info.infected() ? 50 : 0);
+        return com.ejemplo.rtscolony.Reparacion.precio(damage, info.infected(), info.biomass());
     }
 
     private List<Component> repairCard() {

@@ -26,9 +26,11 @@ public final class Network {
     /** Avisos épicos pendientes de reproducir en el cliente (los consume UnitVoice.tickAvisos). */
     public static final java.util.ArrayDeque<VozEpica.Aviso> avisosVoz = new java.util.ArrayDeque<>();
     private static final int MAX_AVISOS_VOZ = 8;
+    public static final String LEJOS = "Demasiado lejos: acerca tu personaje (máximo 160 bloques)";
 
     public record Info(int type, int cx, int cz, int level, int height, int defense, int maxDefense,
-                       int health, int maxHealth, boolean complete, boolean infected, boolean paused) {
+                       int health, int maxHealth, boolean complete, boolean infected, boolean paused,
+                       boolean biomass) {
         public BuildingType buildingType() {
             return BuildingType.values()[type];
         }
@@ -47,12 +49,13 @@ public final class Network {
             buf.writeBoolean(complete);
             buf.writeBoolean(infected);
             buf.writeBoolean(paused);
+            buf.writeBoolean(biomass);
         }
 
         private static Info read(RegistryFriendlyByteBuf buf) {
             return new Info(buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt(),
                     buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt(),
-                    buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
+                    buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
         }
     }
 
@@ -491,7 +494,10 @@ public final class Network {
                     } else {
                         BuildingType[] types = BuildingType.values();
                         if (payload.building() < 0 || payload.building() >= types.length) return;
-                        if (!player.blockPosition().closerThan(payload.pos(), 160)) return;
+                        if (!player.blockPosition().closerThan(payload.pos(), 160)) {
+                            player.displayClientMessage(Component.literal(LEJOS), true);
+                            return;
+                        }
                         boolean founded = colony.founded();
                         message = colony.place(player.serverLevel(), types[payload.building()], payload.pos());
                         if (!founded && colony.founded()) colony.welcome(player.serverLevel(), player.getUUID());
