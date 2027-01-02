@@ -3632,7 +3632,8 @@ public class Colony extends SavedData {
     /** Entrega el botín al jugador que está junto a un Portal. */
     String collectNether(ServerPlayer player) {
         boolean near = buildings.stream().anyMatch(b -> b.type == BuildingType.NETHER_PORTAL && b.usable()
-                && b.complete && b.distanceSqr(player.blockPosition()) <= Nether.REACH * Nether.REACH);
+                && b.complete && new Site(corner(b.cx, b.cz), b.type.size * CELL, false, true)
+                        .distanceSqr(player.blockPosition()) <= Nether.REACH * Nether.REACH);
         if (!near) return "Acércate a un Portal activo (" + Nether.REACH + " bloques)";
         if (netherLoot.isEmpty()) return "Las expediciones aún no traen nada";
         int total = 0;
