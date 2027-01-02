@@ -1816,6 +1816,7 @@ public class RtsScreen extends Screen {
             case OTHER -> Items.BRICKS;
             case EMERGENCY -> Items.WATER_BUCKET;
             case POLICE -> Items.IRON_SWORD;
+            case GAS -> Items.BLAZE_POWDER;
         };
     }
 
