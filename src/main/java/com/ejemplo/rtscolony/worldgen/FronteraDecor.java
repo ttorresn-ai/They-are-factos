@@ -30,15 +30,23 @@ public class FronteraDecor extends Feature<NoneFeatureConfiguration> {
         super(NoneFeatureConfiguration.CODEC);
     }
 
+    public static long seed(net.minecraft.server.level.ServerLevel level) {
+        return FronteraDensity.seedOf(level.getChunkSource().randomState().getOrCreateNoise(SEED_NOISE));
+    }
+
     @Override
     public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> context) {
         WorldGenLevel level = context.level();
-        long seed = FronteraDensity.seedOf(
-                level.getLevel().getChunkSource().randomState().getOrCreateNoise(SEED_NOISE));
+        long seed = seed(level.getLevel());
         FronteraField field = new FronteraField(seed);
         int x0 = context.origin().getX() & ~15, z0 = context.origin().getZ() & ~15;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         int surface = FronteraField.GROUND - 1;
+        var lote = FronteraCiudad.lote(field, seed, x0 >> 4, z0 >> 4);
+        if (lote.tipo() != FronteraCiudad.Tipo.NADA) { // chunk urbano: sin maleza
+            FronteraEdificios.construir(level, x0, z0, lote);
+            return true;
+        }
         for (int x = x0; x < x0 + 16; x++) {
             for (int z = z0; z < z0 + 16; z++) {
                 FronteraField.Column c = field.column(x, z);
@@ -91,6 +99,11 @@ public class FronteraDecor extends Feature<NoneFeatureConfiguration> {
                                 (r.nextFloat() < 0.7f ? Blocks.SAND : Blocks.GRAVEL).defaultBlockState(), 2);
                     }
                     case CLIFF -> cliff(level, p, x, z, (int) Math.ceil(c.height()) - 1, seed, r);
+                }
+                Block rare = com.ejemplo.rtscolony.Industria.depositBlock(FronteraZonas.deposit(field, seed, x, z));
+                if (rare != null) {
+                    level.setBlock(p.set(x, surface, z), rare.defaultBlockState(), 2);
+                    level.setBlock(p.set(x, surface + 1, z), Blocks.AIR.defaultBlockState(), 2);
                 }
             }
         }

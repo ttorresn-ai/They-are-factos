@@ -1,0 +1,25 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "rtscolony:azufre_bruto"
+    }
+  ],
+  "results": [
+    {
+      "id": "rtscolony:polvo_azufre",
+      "count": 2
+    },
+    {
+      "id": "rtscolony:polvo_azufre",
+      "chance": 0.25
+    }
+  ],
+  "processing_time": 150
+}

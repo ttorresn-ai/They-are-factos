@@ -51,6 +51,7 @@ public final class Economy {
             case AIR_DEFENSE, ARSENAL -> 4;
             case MG_NEST -> 3;
             case SHOP -> 3;
+            case NETHER_PORTAL -> 6;
             case TESLA_SPIRE -> 8;
             case MISSILE_SILO, AIRSHIP_DOCK -> 10;
             case GARAGE, HELIPAD, NAVAL_YARD -> 6;
@@ -91,6 +92,7 @@ public final class Economy {
             case WATER, GAS -> 25;
             case MARKET, PLANT -> 30;
             case SHOP -> 25;
+            case NETHER_PORTAL -> 90;
             case FARM -> 35;
             case ARMORY, SNIPER_POST, BALLISTA -> 40;
             case MINE -> 60;

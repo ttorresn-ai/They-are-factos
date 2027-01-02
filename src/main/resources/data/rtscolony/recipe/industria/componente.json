@@ -1,0 +1,25 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "rtscolony:chatarra"
+    }
+  ],
+  "results": [
+    {
+      "id": "rtscolony:componente"
+    },
+    {
+      "id": "minecraft:iron_nugget",
+      "count": 3,
+      "chance": 0.5
+    }
+  ],
+  "processing_time": 200
+}

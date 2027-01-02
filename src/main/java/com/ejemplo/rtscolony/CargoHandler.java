@@ -15,6 +15,8 @@ import net.neoforged.neoforge.items.IItemHandler;
  * Acepta equivalentes por etiqueta y bloques compactados (valen 9).
  */
 public record CargoHandler(ServerLevel level, BlockPos pos) implements IItemHandler {
+    private static final int RESOURCES = Economy.Resource.values().length;
+
     private static ItemStack sample(int slot) {
         return new ItemStack(switch (Economy.Resource.values()[slot]) {
             case WOOD -> Items.OAK_LOG;
@@ -34,7 +36,7 @@ public record CargoHandler(ServerLevel level, BlockPos pos) implements IItemHand
 
     @Override
     public int getSlots() {
-        return Economy.Resource.values().length;
+        return RESOURCES + Industria.Producto.values().length;
     }
 
     private boolean powered() {
@@ -43,12 +45,14 @@ public record CargoHandler(ServerLevel level, BlockPos pos) implements IItemHand
 
     @Override
     public ItemStack getStackInSlot(int slot) {
+        if (slot >= RESOURCES) return ItemStack.EMPTY; // los productos solo entran
         int n = Math.min(64, colony().cargoStored(pos, slot, powered()));
         return n <= 0 ? ItemStack.EMPTY : sample(slot).copyWithCount(n);
     }
 
     @Override
     public ItemStack extractItem(int slot, int amount, boolean simulate) {
+        if (slot >= RESOURCES) return ItemStack.EMPTY;
         int n = Math.min(Math.min(amount, 64), colony().cargoStored(pos, slot, powered()));
         if (n <= 0) return ItemStack.EMPTY;
         if (!simulate) colony().cargoTake(pos, slot, n);
@@ -57,6 +61,11 @@ public record CargoHandler(ServerLevel level, BlockPos pos) implements IItemHand
 
     @Override
     public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+        if (slot >= RESOURCES) {
+            if (!isItemValid(slot, stack) || powered()) return stack;
+            int n = colony().industryAdd(pos, Industria.Producto.values()[slot - RESOURCES], stack.getCount(), simulate);
+            return n <= 0 ? stack : stack.copyWithCount(stack.getCount() - n);
+        }
         int value = value(slot, stack);
         if (value == 0 || powered()) return stack; // entregando no recibe: evita bucles
         int fits = colony().cargoAdd(pos, slot, stack.getCount() * value, true) / value;
@@ -72,6 +81,9 @@ public record CargoHandler(ServerLevel level, BlockPos pos) implements IItemHand
 
     @Override
     public boolean isItemValid(int slot, ItemStack stack) {
+        if (slot >= RESOURCES) {
+            return Industria.active(level) && stack.is(Industria.stack(Industria.Producto.values()[slot - RESOURCES]).getItem());
+        }
         return value(slot, stack) > 0;
     }
 

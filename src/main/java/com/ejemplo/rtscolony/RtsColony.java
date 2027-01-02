@@ -99,6 +99,15 @@ public class RtsColony {
         Nests.register();
         Oleadas.register();
         BLOCKS.register(modBus);
+        Industria.register(modBus);
+        PackInicial.register();
+        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> e.getDispatcher().register(
+                Commands.literal("nether").executes(c -> {
+                    ServerPlayer player = c.getSource().getPlayerOrException();
+                    String message = Colony.get(player.server.overworld()).collectNether(player);
+                    c.getSource().sendSuccess(() -> Component.literal(message), false);
+                    return 1;
+                })));
         ITEMS.register(modBus);
         modBus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent e) -> {
             if (e.getTabKey() == net.minecraft.world.item.CreativeModeTabs.FUNCTIONAL_BLOCKS) e.accept(CARGO.get());
@@ -235,6 +244,9 @@ public class RtsColony {
                 TroopNet.resend(e.getEntity().getUUID()));
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) ->
                 com.ejemplo.rtscolony.ai.AiService.resetBusy());
+        NeoForge.EVENT_BUS.addListener(Proyectiles::tick);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) ->
+                Proyectiles.limpiar());
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
             DayCycle.tick(e.getServer().overworld());
             Colony.get(e.getServer().overworld()).tick(e.getServer().overworld());

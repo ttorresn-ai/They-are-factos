@@ -33,6 +33,17 @@ final class TaczGun {
         return gun;
     }
 
+    /** Arma cargada para un jugador: usa munición real, no reserva ficticia. */
+    static ItemStack forPlayer(String id) {
+        return GunItemBuilder.create().setId(ResourceLocation.parse(id))
+                .setFireMode(id.equals("tacz:ak47") ? FireMode.AUTO : FireMode.SEMI).build();
+    }
+
+    static ItemStack ammo(String id, int count) {
+        return com.tacz.guns.api.item.builder.AmmoItemBuilder.create()
+                .setId(ResourceLocation.parse(id)).setCount(count).build();
+    }
+
     private static GunData data(IGun iGun, ItemStack gun) {
         return TimelessAPI.getCommonGunIndex(iGun.getGunId(gun)).map(index -> index.getGunData()).orElse(null);
     }

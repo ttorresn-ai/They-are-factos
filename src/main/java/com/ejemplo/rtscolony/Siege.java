@@ -65,21 +65,46 @@ public final class Siege extends Goal {
         if (hall(sites) == null) return false;
         BlockPos here = mob.blockPosition();
         if (Nests.isAttacking(mob)) return true; // oleadas y ataques de nidos
+        if (noiseGoal(level) != null) return true; // de camino al ruido: golpea lo que le corte el paso
         // En la Frontera, estar cerca de la ciudad no basta: solo entran las hordas que vienen a atacar.
         if (FronteraHorde.isFrontera(level) && !inHorde(level)) return false;
         return sites.stream().anyMatch(s -> s.distanceSqr(here) <= SIGHT * SIGHT);
     }
 
-    /** En marcha por ruido, o de una horda de Hordes Overhaul. */
+    /** De una horda de Hordes Overhaul. */
     private boolean inHorde(ServerLevel level) {
-        return FronteraNoise.isMarching(mob, level.getGameTime())
-                || mob.getPersistentData().contains("SomakeHordeMember");
+        return mob.getPersistentData().contains("SomakeHordeMember");
+    }
+
+    private BlockPos noiseGoal(ServerLevel level) {
+        return Nests.isAttacking(mob) ? null : FronteraNoise.goalOf(mob, level.getGameTime());
+    }
+
+    /** Hacia el ruido: FronteraNoise mueve al zombi; aquí solo rompe lo que lo tiene atascado. */
+    private void pushThrough(ServerLevel level, List<Colony.Site> sites) {
+        if (ticks % 120 == 1 && ticks > 1) {
+            stuck = Math.hypot(mob.getX() - lastX, mob.getZ() - lastZ) < 1;
+            lastX = mob.getX();
+            lastZ = mob.getZ();
+        }
+        if (!stuck) return;
+        BlockPos here = mob.blockPosition();
+        for (Colony.Site s : sites) {
+            if (!s.standing() || s.distanceSqr(here) > REACH * REACH) continue;
+            BlockPos point = s.closest(here);
+            mob.getLookControl().setLookAt(point.getX(), point.getY() + 1, point.getZ());
+            mob.swing(InteractionHand.MAIN_HAND);
+            Colony.get(level).damage(level, s.center(), DAMAGE);
+            mob.getPersistentData().putLong("rtsGolpe", level.getGameTime());
+            return;
+        }
     }
 
     @Override
     public boolean canContinueToUse() {
         return !busy() && mob.level() instanceof ServerLevel level && hall(sites(level)) != null
-                && (!FronteraHorde.isFrontera(level) || Nests.isAttacking(mob) || inHorde(level));
+                && (!FronteraHorde.isFrontera(level) || Nests.isAttacking(mob) || inHorde(level)
+                        || noiseGoal(level) != null);
     }
 
     @Override
@@ -94,7 +119,7 @@ public final class Siege extends Goal {
 
     @Override
     public void stop() {
-        mob.getNavigation().stop();
+        if (!(mob.level() instanceof ServerLevel level) || noiseGoal(level) == null) mob.getNavigation().stop();
         target = null;
     }
 
@@ -120,6 +145,11 @@ public final class Siege extends Goal {
         List<Colony.Site> sites = sites(level);
         Colony.Site hall = hall(sites);
         if (hall == null) return;
+        if (noiseGoal(level) != null) {
+            direct = false;
+            pushThrough(level, sites);
+            return;
+        }
         BlockPos here = mob.blockPosition();
         if (ticks % 120 == 1 && ticks > 1) {
             stuck = target == null && Math.hypot(mob.getX() - lastX, mob.getZ() - lastZ) < 1;

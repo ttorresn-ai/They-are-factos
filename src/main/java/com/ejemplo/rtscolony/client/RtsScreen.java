@@ -106,6 +106,7 @@ public class RtsScreen extends Screen {
     private static final String[] POSTURES = {"Agresiva", "Defensiva", "Alto el fuego"};
     private static final String[] FORMATIONS = {"Bloque", "Línea", "Columna", "Dispersa", "Cuña", "Círculo", "Táctica"};
     private static int formation = 6; // Táctica: posiciones según el tipo de unidad
+    private BlockPos formStart;       // clic derecho mantenido: inicio de la línea del frente
     private UiButton postureButton, formationButton, rearguardButton, siteButton, controlButton, ordersButton;
 
     // ---------- Rueda de órdenes ----------
@@ -200,7 +201,7 @@ public class RtsScreen extends Screen {
         PRODUCTION("Producción", BuildingType.SAWMILL, BuildingType.QUARRY, BuildingType.MINE, BuildingType.FARM,
                 BuildingType.HUNTER, BuildingType.FISHERY, BuildingType.DEPOSIT),
         INDUSTRY("Industria", BuildingType.WOOD_WORKSHOP, BuildingType.STONE_WORKSHOP, BuildingType.FOUNDRY,
-                BuildingType.MARKET, BuildingType.BANK, BuildingType.SHOP),
+                BuildingType.MARKET, BuildingType.BANK, BuildingType.SHOP, BuildingType.NETHER_PORTAL),
         SERVICES("Servicios", BuildingType.SCHOOL, BuildingType.HOSPITAL,
                 BuildingType.POLICE, BuildingType.SHELTER, BuildingType.FIRE, BuildingType.WATER, BuildingType.GAS),
         MILITARY("Militar", BuildingType.PLANNING, BuildingType.BARRACKS, BuildingType.LABORATORY, BuildingType.RIFLE_RANGE,
@@ -244,6 +245,7 @@ public class RtsScreen extends Screen {
             case APARTMENTS -> Items.BRICKS;
             case PARK -> Items.OAK_SAPLING;
             case MARKET -> Items.EMERALD;
+            case NETHER_PORTAL -> Items.OBSIDIAN;
             case SHOP -> Items.CLOCK;
             case GREENHOUSE -> Items.GLASS;
             case SCHOOL -> Items.BOOK;
@@ -448,6 +450,7 @@ public class RtsScreen extends Screen {
             case CAR_TURRET -> "Vagón ametrallador";
             case CAR_MISSILE -> "Vagón lanzamisiles";
             case MG_NEST -> "Nido de ametralladoras";
+            case NETHER_PORTAL -> "Portal al Nether";
             case SHOP -> "Bazar de la colonia";
             case MISSILE_SILO -> "Silo de misiles";
             case AIRSHIP_DOCK -> "Muelle de dirigibles";
@@ -457,7 +460,7 @@ public class RtsScreen extends Screen {
     }
     private boolean mapMode;
     private long nextWatch;
-    private static final double CLOSE_ZOOM = 22; // altura de cámara desde la que se ven los zombis de verdad
+    private static final double CLOSE_ZOOM = 48; // altura de cámara desde la que se ven los zombis de verdad
     private double mapX, mapZ, mapScale = 1.0; // píxeles de interfaz por bloque
     private double boxX = -1, boxY; // inicio del recuadro de selección
 
@@ -794,6 +797,7 @@ public class RtsScreen extends Screen {
             case STONE_WORKSHOP -> "+20% piedra; permite nivel 3";
             case FOUNDRY -> "+30% en minas";
             case MARKET -> "+25% impuestos por nivel (máx. 100%)";
+            case NETHER_PORTAL -> "Expediciones al Nether: gastan comida; pon un embudo en su boca de salida o usa /nether";
             case SHOP -> "Tienda física: stock diario de recursos y piezas de Create; usa /rtscolony tienda junto al Bazar";
             case BANK -> "+150 oro/día por nivel, interés sobre reservas y préstamos";
             case DEPOSIT -> "+1000 de almacén por nivel. Sin calle al Ayuntamiento es remoto";
@@ -1199,7 +1203,7 @@ public class RtsScreen extends Screen {
         hudHover = null;
         MapView.scan(minecraft);
         if (System.currentTimeMillis() >= nextWatch) { // avisa qué se está mirando
-            nextWatch = System.currentTimeMillis() + 1000;
+            nextWatch = System.currentTimeMillis() + 250;
             PacketDistributor.sendToServer(new com.ejemplo.rtscolony.FronteraDots.Watch(
                     (int) (x - Math.sin(Math.toRadians(yaw)) * (y - minecraft.player.getY()) * 0.55),
                     (int) (z + Math.cos(Math.toRadians(yaw)) * (y - minecraft.player.getY()) * 0.55),
@@ -1678,6 +1682,7 @@ public class RtsScreen extends Screen {
             case DEPOSIT -> Items.CHEST;
             case PARK -> Items.OAK_SAPLING;
             case MARKET -> Items.EMERALD;
+            case NETHER_PORTAL -> Items.OBSIDIAN;
             case SHOP -> Items.CLOCK;
             case GREENHOUSE -> Items.WHEAT_SEEDS;
             case WATER -> Items.WATER_BUCKET;
@@ -2010,7 +2015,13 @@ public class RtsScreen extends Screen {
         }
     }
 
+    /** En un solo lote: fuera de él, cada fill va a la GPU por separado. */
+    @SuppressWarnings("deprecation")
     private void drawTroops(GuiGraphics graphics) {
+        graphics.drawManaged(() -> drawTroopsBatch(graphics));
+    }
+
+    private void drawTroopsBatch(GuiGraphics graphics) {
         int[] dots = com.ejemplo.rtscolony.FronteraDots.seen;
         int hover = troops.isEmpty() ? -1 : dotAt(lastMouseX, lastMouseY);
         int[] p = projScratch;
@@ -2037,6 +2048,7 @@ public class RtsScreen extends Screen {
                 }
             }
         }
+        drawRoutes(graphics); // debajo de los recuadros de las unidades
         for (TroopNet.Unit u : TroopNet.units) {
             if (!projectInto(u.x(), u.y() + 1, u.z(), p)) continue;
             boolean chosen = troops.contains(u.id());
@@ -2065,6 +2077,70 @@ public class RtsScreen extends Screen {
                         life > 0.6F ? 0xFF55DD55 : life > 0.3F ? 0xFFFFCC33 : 0xFFDD3333);
             }
         }
+    }
+
+    /** Mover, atacar y patrullar. */
+    private static final int[] ROUTE_COLORS = {0xC055FF55, 0xD0FF4040, 0xC040C8FF};
+    private static final int MAX_ROUTES = 48; // con más elegidas, las líneas se tapan entre sí
+
+    private void drawRoutes(GuiGraphics graphics) {
+        if (troops.isEmpty()) return;
+        int drawn = 0;
+        for (TroopNet.Unit u : TroopNet.units) {
+            if (!troops.contains(u.id()) || u.route().isEmpty()) continue;
+            if (++drawn > MAX_ROUTES) break;
+            double x = u.x(), y = u.y(), z = u.z();
+            var route = u.route();
+            for (int i = com.ejemplo.rtscolony.Rutas.primero(x, z, route); i < route.size(); i++) {
+                var step = route.get(i);
+                int color = ROUTE_COLORS[Math.max(0, Math.min(2, step.tipo()))];
+                drawLeg(graphics, x, y, z, step.x(), step.y(), step.z(), color);
+                x = step.x();
+                y = step.y();
+                z = step.z();
+                int[] end = step.nodo() ? null : project(x, y + 0.2, z);
+                if (end != null) { // marca de cada destino ordenado
+                    graphics.fill(end[0] - 3, end[1] - 3, end[0] + 4, end[1] + 4, 0xFF000000);
+                    graphics.fill(end[0] - 2, end[1] - 2, end[0] + 3, end[1] + 3, color | 0xFF000000);
+                }
+            }
+        }
+    }
+
+    /** Tramo troceado para que siga el relieve y no desaparezca entero si un extremo queda tras la cámara. */
+    private void drawLeg(GuiGraphics graphics, double x0, double y0, double z0, double x1, double y1, double z1,
+            int color) {
+        int parts = mapMode ? 1 : Math.max(1, Math.min(48, (int) Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 3)));
+        int[] a = new int[2], b = new int[2];
+        boolean seen = projectInto(x0, y0 + 0.2, z0, a);
+        for (int i = 1; i <= parts; i++) {
+            double t = (double) i / parts;
+            double x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = y0 + (y1 - y0) * t;
+            int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+            if (i < parts && minecraft.level.hasChunk(bx >> 4, bz >> 4)) {
+                // Nunca por debajo del suelo; bajo techo o en túnel se respeta la altura de los extremos.
+                double ground = minecraft.level.getHeight(
+                        net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+                if (ground - y < 6) y = Math.max(y, ground);
+            }
+            boolean visible = projectInto(x, y + 0.2, z, b);
+            if (seen && visible) drawLine(graphics, a[0], a[1], b[0], b[1], color);
+            int[] swap = a;
+            a = b;
+            b = swap;
+            seen = visible;
+        }
+    }
+
+    private void drawLine(GuiGraphics graphics, int x0, int y0, int x1, int y1, int color) {
+        if (Math.max(x0, x1) < 0 || Math.min(x0, x1) > width || Math.max(y0, y1) < 0 || Math.min(y0, y1) > height) return;
+        int length = (int) Math.round(Math.hypot(x1 - x0, y1 - y0));
+        if (length < 1) return;
+        graphics.pose().pushPose();
+        graphics.pose().translate(x0, y0, 0);
+        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotation((float) Math.atan2(y1 - y0, x1 - x0)));
+        graphics.fill(0, -1, length, 1, color);
+        graphics.pose().popPose();
     }
 
     /** Tanque, cuerpo a cuerpo, línea de fuego, distancia y apoyo. */
@@ -2112,9 +2188,11 @@ public class RtsScreen extends Screen {
         int dot = enemy == null ? dotAt(mouseX, mouseY) : -1;
         if (enemy != null) {
             targetDot = 0;
+            Formaciones.forget(troops);
             PacketDistributor.sendToServer(new TroopNet.Focus(List.copyOf(troops), enemy.getId(), hasShiftDown()));
         } else if (dot >= 0) {
             targetDot = com.ejemplo.rtscolony.FronteraDots.seen[dot + 3];
+            Formaciones.forget(troops);
             PacketDistributor.sendToServer(new TroopNet.FocusDot(List.copyOf(troops), targetDot, hasShiftDown()));
         } else {
             return false;
@@ -2144,7 +2222,13 @@ public class RtsScreen extends Screen {
         }
         int mode = armedOrder != TroopNet.MOVE ? armedOrder : hasControlDown() ? TroopNet.ATTACK : TroopNet.MOVE;
         armedOrder = TroopNet.MOVE;
-        PacketDistributor.sendToServer(new TroopNet.Order(List.copyOf(troops), x, z, mode, hasShiftDown(), formation));
+        double[] from = Formaciones.center(troops);
+        if (from != null && ruin == null) {
+            Formaciones.ordered(troops, x + 0.5, z + 0.5, x + 0.5 - from[0], z + 0.5 - from[1], formation, 0,
+                    ROLE_COLORS);
+        }
+        PacketDistributor.sendToServer(new TroopNet.Order(List.copyOf(troops), x, z, mode, hasShiftDown(),
+                formation, Float.NaN, 0));
         speak(mode == TroopNet.ATTACK || ruin != null ? UnitVoice.ATTACK : UnitVoice.MOVE);
         return true;
     }
@@ -2166,8 +2250,36 @@ public class RtsScreen extends Screen {
         return best;
     }
 
+    /** {x, z, mira x, mira z, frente} del arrastre actual; null si fue un clic corto. */
+    private double[] dragLine() {
+        double[] from = Formaciones.center(troops);
+        if (formStart == null || hovered == null || from == null
+                || Math.hypot(hovered.getX() - formStart.getX(), hovered.getZ() - formStart.getZ()) < 3) return null;
+        return com.ejemplo.rtscolony.Ordenes.arrastre(formStart.getX() + 0.5, formStart.getZ() + 0.5,
+                hovered.getX() + 0.5, hovered.getZ() + 0.5, from[0], from[1]);
+    }
+
+    /** Recuadros al cambiar de formación en el sitio; mismo criterio de frente que Army.reform. */
+    private void previewReform() {
+        double[] c = Formaciones.center(troops);
+        if (c == null || minecraft.player == null || troops.size() < 2) return;
+        var look = net.minecraft.world.phys.Vec3.directionFromRotation(0, minecraft.player.getYRot());
+        double fx = look.x, fz = look.z, near = 48 * 48;
+        for (Entity e : minecraft.level.entitiesForRendering()) {
+            if (!(e instanceof Enemy) || !e.isAlive()) continue;
+            double dx = e.getX() - c[0], dz = e.getZ() - c[1];
+            if (dx * dx + dz * dz < near) {
+                near = dx * dx + dz * dz;
+                fx = dx;
+                fz = dz;
+            }
+        }
+        Formaciones.ordered(troops, c[0], c[1], fx, fz, formation, 0, ROLE_COLORS);
+    }
+
     private void cycleFormation() {
         formation = (formation + 1) % FORMATIONS.length;
+        previewReform();
         PacketDistributor.sendToServer(new TroopNet.Reform(List.copyOf(troops), formation));
     }
 
@@ -2364,11 +2476,13 @@ public class RtsScreen extends Screen {
             }
             case 2, 3 -> {
                 armedOrder = TroopNet.MOVE;
+                Formaciones.forget(troops);
                 PacketDistributor.sendToServer(new TroopNet.Command(ids, sector == 2 ? TroopNet.HOLD : TroopNet.STOP));
                 speak(sector == 2 ? UnitVoice.HOLD : UnitVoice.RETREAT);
             }
             case 4 -> {
                 formation = 6;
+                previewReform();
                 PacketDistributor.sendToServer(new TroopNet.Reform(ids, formation));
                 speak(UnitVoice.MOVE);
             }
@@ -2740,6 +2854,11 @@ public class RtsScreen extends Screen {
             pose.popPose();
             return;
         }
+        double[] line = dragLine();
+        if (line == null) Formaciones.clearPreview();
+        else Formaciones.preview(troops, Math.floor(line[0]) + 0.5, Math.floor(line[1]) + 0.5, line[2], line[3],
+                formation, (int) line[4], ROLE_COLORS);
+        Formaciones.render(pose, lines, troops);
         for (RuinNet.Site site : RuinNet.sites) { // ruinas de fuera de la ciudad
             AABB box = new AABB(site.x() + 0.5, site.y() + 1.05, site.z() + 0.5,
                     site.x() + site.side() - 0.5, site.y() + 1 + site.height(), site.z() + site.side() - 0.5);
@@ -2890,7 +3009,13 @@ public class RtsScreen extends Screen {
             armedOrder = TroopNet.MOVE; // clic derecho cancela
             return true;
         }
-        if (button == 1 && !troops.isEmpty() && selected == null) return orderTroops(mouseX, mouseY);
+        if (button == 1 && !troops.isEmpty() && selected == null) {
+            // Sobre un enemigo o en el mapa la orden sale al pulsar; en el suelo, al soltar (se puede arrastrar).
+            if (mapMode || hovered == null || enemyAt(mouseX, mouseY) != null || dotAt(mouseX, mouseY) >= 0
+                    || ruinIcon(mouseX, mouseY) != null) return orderTroops(mouseX, mouseY);
+            formStart = hovered;
+            return true;
+        }
         // Clic izquierdo sobre un enemigo con tropas elegidas: atacarlo.
         if (button == 0 && !troops.isEmpty() && selected == null && unitAt(mouseX, mouseY) == null
                 && focusAt(mouseX, mouseY)) {
@@ -2957,6 +3082,22 @@ public class RtsScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 1 && formStart != null) {
+            double[] line = dragLine();
+            formStart = null;
+            Formaciones.clearPreview();
+            if (troops.isEmpty()) return true;
+            if (line == null) return orderTroops(mouseX, mouseY); // clic corto: orden normal
+            int x = (int) Math.floor(line[0]), z = (int) Math.floor(line[1]), frente = (int) line[4];
+            int mode = armedOrder != TroopNet.MOVE ? armedOrder : hasControlDown() ? TroopNet.ATTACK : TroopNet.MOVE;
+            float yaw = (float) Math.toDegrees(Math.atan2(-line[2], line[3]));
+            Formaciones.ordered(troops, x + 0.5, z + 0.5, line[2], line[3], formation, frente, ROLE_COLORS);
+            PacketDistributor.sendToServer(new TroopNet.Order(List.copyOf(troops), x, z, mode, hasShiftDown(),
+                    formation, yaw, frente));
+            targetDot = 0;
+            speak(mode == TroopNet.ATTACK ? UnitVoice.ATTACK : UnitVoice.MOVE);
+            return true;
+        }
         if (button == 0 && boxX >= 0) {
             selectBox(mouseX, mouseY);
             if (!troops.isEmpty()) {

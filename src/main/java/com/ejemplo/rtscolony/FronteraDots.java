@@ -55,9 +55,16 @@ public final class FronteraDots extends SavedData {
     private static final double SHOW = 80, HIDE = 96; // margen para que no parpadeen
     private static final double CITY_CLEAR = 64;   // no aparecen puntos nuevos pegados a la ciudad
     private static final double SENSE = 24, SPEED = 1.5;
-    private static final int MAX_DOTS = 20000, PER_SECOND = 40, MAX_SENT = 1500, MAX_FAR = 3000;
-    private static final int POPULATION = 2; // súbelo al cambiar FronteraPopulation
+    private static final int MAX_DOTS = 20000, PER_PASS = 20, MAX_SENT = 1500, MAX_FAR = 3000;
+    private static final int POPULATION = 3; // súbelo al cambiar FronteraPopulation
     private static final String ID = "rtscolony_punto";
+    private static final String HOME_X = "rtscolony_casa_x", HOME_Z = "rtscolony_casa_z";
+    private static final int ROAM = 20; // bloques que puede alejarse de su ancla al vagar
+
+    static void anchor(Mob mob, int x, int z) {
+        mob.getPersistentData().putInt(HOME_X, x);
+        mob.getPersistentData().putInt(HOME_Z, z);
+    }
 
     private static final class Dot {
         float x, z, health = 20;
@@ -65,6 +72,7 @@ public final class FronteraDots extends SavedData {
         BlockPos goal;    // destino si oyó un ruido
         boolean wave;     // es de una oleada: marcha al Ayuntamiento
         int dx, dz;       // rumbo del vagabundeo
+        int hx, hz;       // alrededor de dónde vagabundea, para que las zonas no se desparramen
         long stuck;       // desde cuándo no puede avanzar; 0 = avanza. No se guarda
         int id;           // para poder apuntarle; no se guarda
         CompoundTag data; // zombi especial (ruina, nido, transformado...): la entidad entera
@@ -154,7 +162,13 @@ public final class FronteraDots extends SavedData {
     private static final int[] COLORS = {0xFF9020, 0xFFE040, 0xC050FF, 0xFF50B0, 0x40E0D0, 0xA0E030, 0xFFFFFF};
 
     private void add(Dot d) {
-        if (d.id == 0) d.id = ++sequence;
+        if (d.id == 0) {
+            d.id = ++sequence;
+            if (d.hx == 0 && d.hz == 0) {
+                d.hx = (int) Math.floor(d.x);
+                d.hz = (int) Math.floor(d.z);
+            }
+        }
         byId.put(d.id, d);
         cells.computeIfAbsent(ChunkPos.asLong((int) Math.floor(d.x) >> 4, (int) Math.floor(d.z) >> 4),
                 k -> new ArrayList<>()).add(d);
@@ -170,17 +184,47 @@ public final class FronteraDots extends SavedData {
     }
 
     /** Una vez por segundo. */
-    void tick(ServerLevel level, FronteraField field, long seed, double density) {
+    /** Dónde mira cada jugador: su cuerpo, o el punto de la cámara RTS si está lo bastante cerca. */
+    private static List<Vec3> eyes(ServerLevel level) {
         long now = level.getGameTime();
-        resetTickCaches();
-        List<Vec3> eyes = new ArrayList<>(), troops = new ArrayList<>(), city = new ArrayList<>();
+        List<Vec3> eyes = new ArrayList<>();
         for (ServerPlayer p : level.players()) {
             if (p.isSpectator()) continue;
-            // En vista RTS solo cuenta un zoom cercano; si no, se mira en primera persona.
             long[] w = WATCH.get(p.getUUID());
             if (w == null || w[2] <= now) eyes.add(p.position());
             else if (w[3] == 1) eyes.add(new Vec3(w[0], 0, w[1]));
         }
+        return eyes;
+    }
+
+    /**
+     * ¿Algún cliente recibiría una entidad ahí? El juego solo las envía cerca del cuerpo del jugador, no
+     * de la cámara. Si no, convertir el punto lo dejaría invisible.
+     */
+    private static boolean trackable(ServerLevel level, double x, double z, double margin) {
+        int view = level.getServer().getPlayerList().getViewDistance();
+        for (ServerPlayer p : level.players()) {
+            double range = Math.min(8, Math.min(view, p.requestedViewDistance())) * 16 - 8 + margin;
+            double dx = p.getX() - x, dz = p.getZ() - z;
+            if (dx * dx + dz * dz < range * range) return true;
+        }
+        return false;
+    }
+
+    /** Pasada rápida: solo convierte en entidad lo que se está mirando. */
+    void aparecer(ServerLevel level) {
+        List<SoldierEntity> soldiers = new ArrayList<>();
+        for (Entity e : level.getAllEntities()) {
+            if (e instanceof SoldierEntity s && s.isAlive()) soldiers.add(s);
+        }
+        int before = count;
+        materialize(level, eyes(level), soldiers);
+        if (count != before) sendFar(level); // que no se vea a la vez la silueta y la entidad
+    }
+
+    void tick(ServerLevel level, FronteraField field, long seed, double density) {
+        resetTickCaches();
+        List<Vec3> eyes = eyes(level), troops = new ArrayList<>(), city = new ArrayList<>();
         VirtualArmy.get(level).positions(null, troops);
         List<Mob> loaded = new ArrayList<>();
         List<SoldierEntity> soldiers = new ArrayList<>();
@@ -201,13 +245,13 @@ public final class FronteraDots extends SavedData {
         loaded.removeIf(Mob::isRemoved);
         populate(level.getRandom(), field, seed, density, sources, city, Colony.get(level));
         for (Mob mob : loaded) {
-            if (!near(eyes, mob.getX(), mob.getZ(), HIDE)) absorb(level, mob);
+            if (!near(eyes, mob.getX(), mob.getZ(), HIDE) || !trackable(level, mob.getX(), mob.getZ(), 16)) absorb(level, mob);
         }
         List<Vec3> targets = new ArrayList<>(troops);
         targets.addAll(city);
         move(level, sources, targets);
         fight(level, soldiers);
-        materialize(level, eyes);
+        materialize(level, eyes, soldiers);
         send(level, sources);
         sendFar(level);
         setDirty();
@@ -340,6 +384,10 @@ public final class FronteraDots extends SavedData {
             for (Colony.Site s : Colony.get(level).sites()) {
                 if (s.townHall()) d.goal = s.center();
             }
+        }
+        if (mob.getPersistentData().contains(HOME_X)) {
+            d.hx = mob.getPersistentData().getInt(HOME_X);
+            d.hz = mob.getPersistentData().getInt(HOME_Z);
         }
         // Si ya fue punto, recupera su identidad: las órdenes de ataque lo siguen.
         int id = mob.getPersistentData().getInt(ID);
@@ -482,7 +530,11 @@ public final class FronteraDots extends SavedData {
                 if (best >= SENSE * SENSE && d.goal != null) {
                     tx = d.goal.getX() - d.x;
                     tz = d.goal.getZ() - d.z;
-                    if (!marching && tx * tx + tz * tz < 64) d.goal = null;
+                    if (!marching && tx * tx + tz * tz < 64) {
+                        d.hx = d.goal.getX();
+                        d.hz = d.goal.getZ();
+                        d.goal = null;
+                    }
                 }
                 double len = Math.hypot(tx, tz);
                 double step = SPEED * cachedStat(d.type, Attributes.MOVEMENT_SPEED, 0.23) / 0.23;
@@ -494,6 +546,10 @@ public final class FronteraDots extends SavedData {
                     }
                     tx = d.dx;
                     tz = d.dz;
+                    if (Math.hypot(d.hx - d.x, d.hz - d.z) > ROAM) { // se alejó: vuelve
+                        tx = Math.signum(d.hx - d.x);
+                        tz = Math.signum(d.hz - d.z);
+                    }
                     len = Math.hypot(tx, tz);
                     step = 0.5;
                     if (len == 0) continue;
@@ -524,7 +580,15 @@ public final class FronteraDots extends SavedData {
                     d.dz = -d.dz;
                     if (d.goal != null && d.data == null) {
                         if (d.stuck == 0) d.stuck = level.getGameTime();
-                        else if (level.getGameTime() - d.stuck >= 1200) lost.add(d);
+                        else if (level.getGameTime() - d.stuck >= 1200) {
+                            if (d.wave) lost.add(d);
+                            else { // no llega: desiste y se queda donde está
+                                d.goal = null;
+                                d.hx = (int) Math.floor(d.x);
+                                d.hz = (int) Math.floor(d.z);
+                                d.stuck = 0;
+                            }
+                        }
                     }
                     continue;
                 }
@@ -572,10 +636,24 @@ public final class FronteraDots extends SavedData {
         }
     }
 
-    private void materialize(ServerLevel level, List<Vec3> eyes) {
+    private void materialize(ServerLevel level, List<Vec3> eyes, List<SoldierEntity> soldiers) {
         if (eyes.isEmpty()) return;
-        int budget = DotsRules.spawnBudget(PER_SECOND, FronteraHorde.room());
-        for (var entry : cells.entrySet()) {
+        int budget = DotsRules.spawnBudget(PER_PASS, FronteraHorde.room());
+        List<Vec3> front = soldiers.stream().map(Entity::position).toList();
+        var order = new ArrayList<>(cells.entrySet().stream().filter(e -> { // solo lo mirado, primero el frente
+            ChunkPos p = new ChunkPos(e.getKey());
+            return near(eyes, p.getMiddleBlockX(), p.getMiddleBlockZ(), SHOW);
+        }).toList());
+        if (!front.isEmpty()) order.sort(java.util.Comparator.comparingDouble(e -> {
+            ChunkPos p = new ChunkPos(e.getKey());
+            double best = Double.MAX_VALUE;
+            for (Vec3 s : front) {
+                double dx = s.x - p.getMiddleBlockX(), dz = s.z - p.getMiddleBlockZ();
+                best = Math.min(best, dx * dx + dz * dz);
+            }
+            return best;
+        }));
+        for (var entry : order) {
             if (budget <= 0) return;
             ChunkPos c = new ChunkPos(entry.getKey());
             if (!near(eyes, c.getMiddleBlockX(), c.getMiddleBlockZ(), SHOW)
@@ -583,7 +661,7 @@ public final class FronteraDots extends SavedData {
                     || !level.areEntitiesLoaded(entry.getKey())) continue;
             for (var it = entry.getValue().iterator(); it.hasNext() && budget > 0; ) {
                 Dot d = it.next();
-                if (!near(eyes, d.x, d.z, SHOW)) continue;
+                if (!near(eyes, d.x, d.z, SHOW) || !trackable(level, d.x, d.z, 0)) continue;
                 int x = (int) Math.floor(d.x), z = (int) Math.floor(d.z);
                 FronteraHorde.allowSpawn = true;
                 Mob mob = d.data != null ? restore(level, d)
@@ -602,6 +680,7 @@ public final class FronteraDots extends SavedData {
                     mob.getPersistentData().putBoolean(Nests.ATTACK, true);
                 }
                 mob.getPersistentData().putInt(ID, d.id);
+                anchor(mob, d.hx, d.hz);
                 shown.put(d.id, mob.getUUID());
                 byId.remove(d.id);
                 it.remove();
@@ -675,15 +754,20 @@ public final class FronteraDots extends SavedData {
             if (!support && (s.posture() != 2 || focus != null)) {
                 int dps = kind.attack == UnitKind.Attack.GUN ? 8
                         : Math.max(1, Math.min(15, Math.round(kind.damage * 20 / Math.max(1, kind.cooldown))));
-                double range = Math.max(3, Math.min(32, kind.range));
+                double range = Math.max(3, Math.min(48, s.alcance())); // incluye la ventaja del edificio
                 if (focus != null && Math.hypot(focus.x - s.getX(), focus.z - s.getZ()) <= range) {
                     s.strike(focus.x, focus.z);
                     float hit = Math.min(dps, focus.health); // primero el elegido; lo que sobra, al resto
                     focus.health -= hit;
                     dps -= (int) hit;
-                    if (focus.health <= 0) kill(level, focus);
+                    Vec3 seen = ground(level, focus.x, focus.z, s.getY());
+                    s.firma(seen);
+                    if (focus.health <= 0) {
+                        CombatFx.send(level, CombatFx.Kind.DEATH_INFECTED, seen);
+                        kill(level, focus);
+                    } else CombatFx.send(level, CombatFx.Kind.HIT_INFECTED, seen, s.getEyePosition(), 0);
                 }
-                shoot(level, s.getX(), s.getZ(), range, dps);
+                show(level, s, shoot(level, s.getX(), s.getZ(), range, dps));
             }
             if (s.shelterPos() != null) continue; // los atrincherados disparan, pero no los muerden
             float bite = 0;
@@ -756,7 +840,35 @@ public final class FronteraDots extends SavedData {
         setDirty();
     }
 
-    private void shoot(ServerLevel level, double x, double z, double range, int dps) {
+    private static Vec3 ground(ServerLevel level, double x, double z, double fallback) {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+        double y = level.hasChunk(bx >> 4, bz >> 4)
+                ? level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz) : fallback;
+        return new Vec3(x, y + 1, z);
+    }
+
+    /** Lo que antes era daño invisible: el soldado encara, anima, dispara y el punto sangra o cae. */
+    private void show(ServerLevel level, SoldierEntity s, List<Dot> hits) {
+        if (hits.isEmpty()) return;
+        Dot first = hits.get(0);
+        Vec3 at = ground(level, first.x, first.z, s.getY());
+        s.strike(first.x, first.z);
+        if (s.kind().attack == UnitKind.Attack.GUN) {
+            CombatFx.send(level, CombatFx.Kind.SHOT, s.getEyePosition(), at, s.kind().ordinal());
+        } else {
+            s.firma(at);
+        }
+        int shown = 0;
+        for (Dot d : hits) {
+            Vec3 p = ground(level, d.x, d.z, s.getY());
+            if (d.health <= 0) CombatFx.send(level, CombatFx.Kind.DEATH_INFECTED, p);
+            else CombatFx.send(level, CombatFx.Kind.HIT_INFECTED, p, s.getEyePosition(), 0);
+            if (++shown == 2) break; // CombatFx tiene un tope por tick
+        }
+    }
+
+    private List<Dot> shoot(ServerLevel level, double x, double z, double range, int dps) {
+        List<Dot> hits = new ArrayList<>();
         List<Dot> close = around(x, z, range);
         close.sort(java.util.Comparator.comparingDouble(d -> (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z)));
         float damage = dps;
@@ -765,8 +877,10 @@ public final class FronteraDots extends SavedData {
             float hit = Math.min(damage, d.health);
             d.health -= hit;
             damage -= hit;
+            hits.add(d);
             if (d.health <= 0) kill(level, d);
         }
+        return hits;
     }
 
     private void kill(ServerLevel level, Dot d) {
@@ -811,7 +925,8 @@ public final class FronteraDots extends SavedData {
     }
 
     /** Un ruido fuerte: los puntos cercanos marchan hacia él. */
-    void call(BlockPos source, double radius, int max) {
+    int call(BlockPos source, double radius, int max) {
+        int called = 0;
         double x = source.getX(), z = source.getZ(), rangeSq = radius * radius;
         int r = (int) Math.ceil(radius / 16), cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
         outer:
@@ -822,12 +937,15 @@ public final class FronteraDots extends SavedData {
                 for (Dot d : list) {
                     double ddx = d.x - x, ddz = d.z - z;
                     if (ddx * ddx + ddz * ddz >= rangeSq) continue;
+                    if (d.wave || d.goal != null) continue;
                     if (max-- <= 0) break outer;
                     d.goal = source.immutable();
+                    called++;
                 }
             }
         }
         setDirty();
+        return called;
     }
 
     private void send(ServerLevel level, List<Vec3> sources) {
@@ -835,7 +953,13 @@ public final class FronteraDots extends SavedData {
         if (players.isEmpty()) return;
         // Lo visible es igual para todos los jugadores: se calcula una vez por tick.
         Set<Dot> visible = new java.util.LinkedHashSet<>();
-        for (Vec3 at : sources) {
+        List<Vec3> around = new ArrayList<>();
+        for (ServerPlayer p : players) { // primero lo que mira la cámara RTS
+            long[] w = WATCH.get(p.getUUID());
+            if (w != null && w[2] > level.getGameTime()) around.add(new Vec3(w[0], 0, w[1]));
+        }
+        around.addAll(sources);
+        for (Vec3 at : around) {
             if (visible.size() >= MAX_SENT) break;
             addAround(at.x, at.z, 48, visible);
         }
@@ -856,11 +980,12 @@ public final class FronteraDots extends SavedData {
         for (ServerPlayer p : level.players()) {
             long[] w = WATCH.get(p.getUUID());
             List<Dot> list = new ArrayList<>();
-            if (w == null || w[2] <= level.getGameTime()) {
+            boolean rts = w != null && w[2] > level.getGameTime();
+            if (!rts || w[3] == 1) { // primera persona, o cámara RTS cercana
                 int chunks = Math.min(p.requestedViewDistance(), level.getServer().getPlayerList().getViewDistance());
-                list = around(p.getX(), p.getZ(), chunks * 16);
-                list.sort(java.util.Comparator.comparingDouble(
-                        d -> (d.x - p.getX()) * (d.x - p.getX()) + (d.z - p.getZ()) * (d.z - p.getZ())));
+                double x = rts ? w[0] : p.getX(), z = rts ? w[1] : p.getZ();
+                list = around(x, z, rts ? SHOW : chunks * 16);
+                list.sort(java.util.Comparator.comparingDouble(d -> (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z)));
             }
             int size = Math.min(MAX_FAR, list.size());
             int[] out = new int[size * 4];
@@ -977,6 +1102,15 @@ public final class FronteraDots extends SavedData {
         tag.put("special", special);
         tag.putIntArray("dots", data);
         tag.putIntArray("wave", wave);
+        int[] homes = new int[count * 2];
+        int h = 0;
+        for (List<Dot> list : cells.values()) {
+            for (Dot d : list) {
+                homes[h++] = d.hx;
+                homes[h++] = d.hz;
+            }
+        }
+        tag.putIntArray("homes", homes);
         tag.putLongArray("done", done.stream().mapToLong(Long::longValue).toArray());
         return tag;
     }
@@ -1004,6 +1138,13 @@ public final class FronteraDots extends SavedData {
             d.data = special.get(i / 6);
             d.wave = wave.contains(i / 6);
             if (oldGoals && d.data == null) d.goal = null;
+            int[] homes = tag.getIntArray("homes");
+            if (i / 3 + 1 < homes.length) {
+                d.hx = homes[i / 3];
+                d.hz = homes[i / 3 + 1];
+            }
+            // Los comunes de la población desperdigada se quitan; las zonas los reemplazan.
+            if (tag.getInt("version") < 3 && d.data == null && !d.wave) continue;
             dots.add(d);
         }
         if (tag.contains("cleared")) dots.cleared = tag.getLong("cleared");

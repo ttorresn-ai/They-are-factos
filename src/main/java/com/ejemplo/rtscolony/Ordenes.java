@@ -39,6 +39,11 @@ public final class Ordenes {
      * bloques más atrás.
      */
     public static Puesto[] formacion(int formacion, int[] roles, double[] rangos, boolean[] retaguardia) {
+        return formacion(formacion, roles, rangos, retaguardia, 0);
+    }
+
+    /** {@code frente} = unidades por fila elegidas al arrastrar; 0 = automático. */
+    public static Puesto[] formacion(int formacion, int[] roles, double[] rangos, boolean[] retaguardia, int frente) {
         int n = roles == null ? 0 : roles.length;
         if (n == 0) return new Puesto[0];
         formacion = normalizar(formacion);
@@ -58,14 +63,14 @@ public final class Ordenes {
         for (int i = 0; i < n; i++) rolOrdenado[i] = r[orden[i]];
 
         int width = switch (formacion) {
-            case LINE -> Math.min(16, n);
+            case LINE -> Math.min(frente > 0 ? frente : 16, n);
             case COLUMN -> 2;
-            default -> (int) Math.ceil(Math.sqrt(n * 2.0));
+            default -> frente > 0 ? Math.min(frente, n) : (int) Math.ceil(Math.sqrt(n * 2.0));
         };
         double gap = formacion == SPREAD ? 4 : 2;
 
         // Táctica: cada rol ocupa sus propias filas, centradas y separadas por un hueco.
-        int frontage = Math.max(4, Math.min(12, (int) Math.ceil(Math.sqrt(n * 3.0))));
+        int frontage = frente > 0 ? frente : Math.max(4, Math.min(12, (int) Math.ceil(Math.sqrt(n * 3.0))));
         double[][] spots = new double[n][];
         double depth = 0;
         if (formacion == TACTICAL) {
@@ -106,6 +111,56 @@ public final class Ordenes {
             out[original] = new Puesto(right, back + (atras ? RETAGUARDIA_FONDO : 0), atras);
         }
         return out;
+    }
+
+    /**
+     * Destino {x, z} de cada unidad. Lo usan el servidor (para mover) y el cliente (para dibujar los
+     * recuadros), así coinciden. Entre unidades iguales, la de la izquierda va al puesto de la izquierda
+     * para que no se crucen. (fx, fz) es hacia dónde mira la formación.
+     */
+    public static double[][] destinos(int formacion, int[] roles, double[] rangos, boolean[] retaguardia,
+            double[] xs, double[] zs, double tx, double tz, double fx, double fz, int frente) {
+        int n = roles.length;
+        double largo = Math.hypot(fx, fz);
+        double ax = largo < 0.01 ? 0 : fx / largo, az = largo < 0.01 ? 1 : fz / largo;
+        Puesto[] puestos = formacion(formacion, roles, rangos, retaguardia, frente);
+        double[][] out = new double[n][];
+        boolean[] hecho = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            if (hecho[i]) continue;
+            java.util.List<Integer> grupo = new java.util.ArrayList<>();
+            for (int k = i; k < n; k++) {
+                if (roles[k] == roles[i] && rangos[k] == rangos[i] && retaguardia[k] == retaguardia[i]) {
+                    grupo.add(k);
+                    hecho[k] = true;
+                }
+            }
+            var unidades = new java.util.ArrayList<>(grupo);
+            unidades.sort(java.util.Comparator.comparingDouble(k -> -xs[k] * az + zs[k] * ax));
+            var huecos = new java.util.ArrayList<>(grupo);
+            huecos.sort(java.util.Comparator.<Integer>comparingDouble(k -> puestos[k].lateral())
+                    .thenComparingDouble(k -> puestos[k].fondo()));
+            for (int k = 0; k < grupo.size(); k++) {
+                Puesto p = puestos[huecos.get(k)];
+                out[unidades.get(k)] = new double[] {
+                        tx - az * p.lateral() - ax * p.fondo(), tz + ax * p.lateral() - az * p.fondo()};
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Arrastre de A a B = línea del frente. Devuelve {centro x, centro z, mira x, mira z, unidades por fila};
+     * la formación mira al lado contrario de donde vienen las tropas (cx, cz).
+     */
+    public static double[] arrastre(double ax, double az, double bx, double bz, double cx, double cz) {
+        double mx = (ax + bx) / 2, mz = (az + bz) / 2, largo = Math.hypot(bx - ax, bz - az);
+        double fx = largo < 0.01 ? mx - cx : -(bz - az) / largo, fz = largo < 0.01 ? mz - cz : (bx - ax) / largo;
+        if (fx * (mx - cx) + fz * (mz - cz) < 0) {
+            fx = -fx;
+            fz = -fz;
+        }
+        return new double[] {mx, mz, fx, fz, Math.max(2, (int) (largo / 2) + 1)};
     }
 
     /**

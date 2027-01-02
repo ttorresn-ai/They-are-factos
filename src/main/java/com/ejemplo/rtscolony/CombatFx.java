@@ -21,7 +21,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class CombatFx {
     public enum Kind {
         HIT_INFECTED, HIT_ALLY, DEATH_INFECTED, SHOT, BOLT, STRUCTURE_HIT, INFECTED, COLLAPSE, ORDER_MOVE, ORDER_ATTACK, EXPLOSION, MISSILE, BOMB, ARC,
-        BAJA_ALIADA, HORDA, VICTORIA, RECARGA // al final para conservar los ordinales anteriores
+        BAJA_ALIADA, HORDA, VICTORIA, RECARGA, FIRMA // al final para conservar los ordinales anteriores
     }
 
     /** from: origen (o el punto); to: destino; data: estado de bloque para los escombros. */

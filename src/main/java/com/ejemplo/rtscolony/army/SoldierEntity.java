@@ -14,6 +14,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
+import com.ejemplo.rtscolony.Rutas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -111,6 +112,8 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
     private static final int AGGRESSIVE = 0, DEFENSIVE = 1, PASSIVE = 2;
     private int posture = DEFENSIVE;
     private double pace = 1;        // en grupo, todas marchan al paso de la más lenta
+    private float formYaw = Float.NaN; // hacia dónde mira su formación; NaN = no tiene puesto
+    private boolean formed;         // ya llegó a su puesto y lo guarda
     private boolean loose;          // destino en zona sin cargar: la altura se ajusta al llegar
 
     private BlockPos shelter;       // esquina del edificio asignado; null = ninguno
@@ -363,6 +366,8 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         boarding = null;
         queued.clear();
         destination = null;
+        formYaw = Float.NaN;
+        formed = false;
         patrolRoute = null;
         forcedTarget = null;
         huntDot = 0;
@@ -383,6 +388,10 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
 
     void pace(double value) {
         pace = value;
+    }
+
+    void keepFormation(float yaw) {
+        formYaw = yaw;
     }
 
     public boolean rearguard() {
@@ -472,6 +481,13 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         level().broadcastEntityEvent(this, ATTACK_EVENT);
     }
 
+    /** Muestra el ataque propio de la unidad contra ese lugar. */
+    public void firma(Vec3 at) {
+        if (!(level() instanceof ServerLevel level)) return;
+        com.ejemplo.rtscolony.CombatFx.send(level, com.ejemplo.rtscolony.CombatFx.Kind.FIRMA,
+                getEyePosition(), at, kind.ordinal());
+    }
+
     /** Sigue al punto elegido; si ya es entidad, lo ataca como a cualquier enemigo. */
     private void trackDot(ServerLevel level) {
         var dots = com.ejemplo.rtscolony.FronteraDots.get(level.getServer().overworld());
@@ -520,6 +536,55 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         return route;
     }
 
+    /** Lo que se dibuja con la unidad elegida: camino inmediato y órdenes pendientes. */
+    public List<Rutas.Paso> mapRoute() {
+        List<Rutas.Paso> out = new java.util.ArrayList<>();
+        ServerLevel level = (ServerLevel) level();
+        var enemy = forcedTarget == null ? null : level.getEntity(forcedTarget);
+        if (enemy != null) {
+            path(out, enemy.position(), Rutas.ATACAR);
+        } else if (huntDot != 0 && huntPos != null) {
+            path(out, huntPos, Rutas.ATACAR);
+        } else if (order == Order.PATROL && patrolRoute != null) {
+            var points = patrolRoute.puntos();
+            path(out, toVec(patrolRoute.actual()), Rutas.PATRULLAR);
+            int way = patrolRoute.sentido();
+            for (int i = patrolRoute.indice() + way; i >= 0 && i < points.size(); i += way) {
+                add(out, toVec(points.get(i)), Rutas.PATRULLAR, false);
+            }
+        } else if (destination != null) {
+            path(out, destination, order == Order.ATTACK_MOVE ? Rutas.ATACAR : Rutas.MOVER);
+        } else if (shelter != null && !inside && cover != null) { // de camino a la guarnición
+            double half = cover.side() / 2.0;
+            path(out, new Vec3(cover.from().getX() + half, getY(), cover.from().getZ() + half), Rutas.MOVER);
+        }
+        for (Waypoint w : queued) {
+            var queuedEnemy = w.target() == null ? null : level.getEntity(w.target());
+            Vec3 at = queuedEnemy != null ? queuedEnemy.position() : w.pos();
+            if (at != null) add(out, at, w.attack() ? Rutas.ATACAR : Rutas.MOVER, false);
+        }
+        return out;
+    }
+
+    /** Los primeros nodos del camino que sigue de verdad (para que la línea rodee obstáculos) y el destino. */
+    private void path(List<Rutas.Paso> out, Vec3 goal, int type) {
+        var path = getNavigation().getPath();
+        if (path != null && !path.isDone() && !isPassenger()) {
+            int end = Math.min(path.getNodeCount(), path.getNextNodeIndex() + 36);
+            for (int i = path.getNextNodeIndex(); i < end; i += 3) {
+                var node = path.getNodePos(i);
+                // Si el camino aún va a otro sitio (orden recién cambiada), no se mezcla.
+                if (path.getTarget().distToCenterSqr(goal.x, goal.y, goal.z) > 36) break;
+                add(out, Vec3.atBottomCenterOf(node), type, true);
+            }
+        }
+        add(out, goal, type, false);
+    }
+
+    private static void add(List<Rutas.Paso> out, Vec3 p, int type, boolean node) {
+        if (out.size() < Rutas.MAX_PASOS) out.add(new Rutas.Paso(p.x, p.y, p.z, type, node));
+    }
+
     boolean attacking() {
         return forcedTarget != null || huntDot != 0 || order == Order.ATTACK_MOVE;
     }
@@ -550,7 +615,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
 
     /** Las máquinas y los perros no entran en edificios. */
     boolean canGarrison() {
-        return !isPassenger() && !kind.isMachine() && kind != UnitKind.DOG && kind != UnitKind.BOMB_DOG;
+        return !isPassenger(); // todas las tropas pueden fortificar, también las que se agreguen
     }
 
     void orderGarrison(Colony.Shelter to) {
@@ -610,7 +675,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         setDeltaMovement(Vec3.ZERO);
         climb(level);
         post = position();
-        if (ranged()) getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(Math.max(32, reach()));
+        getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(Math.max(32, reach()));
         // Los que venían a por ella pierden el blanco y pasan a atacar el edificio.
         for (Mob m : level.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(48), m -> m.getTarget() == this)) {
             m.setTarget(null);
@@ -683,23 +748,22 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
 
     // ---------- Alcance y visión ----------
     private boolean ranged() {
-        return switch (kind.attack) {
-            case ARROW, GUN, GRENADE, RAIL, TESLA, FLAME, FROST, ACID -> true;
-            default -> false;
-        };
+        return kind.ranged();
     }
 
-    /** Alcance actual, con la ventaja del edificio. Los chorros (fuego, hielo) ganan la mitad. */
+    /** Alcance actual, con la ventaja del edificio. */
+    public double alcance() {
+        return reach();
+    }
+
     private double reach() {
-        if (!inside || cover == null || !ranged()) return kind.range;
-        boolean spray = kind.attack == UnitKind.Attack.FLAME || kind.attack == UnitKind.Attack.FROST;
-        return kind.range + (spray ? cover.rangeBonus() / 2 : cover.rangeBonus());
+        return !inside || cover == null ? kind.range : kind.coverRange(cover.rangeBonus());
     }
 
     /** Las de rango ven y disparan a través de las construcciones del mod. */
     private boolean canSee(LivingEntity target) {
         if (getSensing().hasLineOfSight(target)) return true;
-        if (!ranged()) return false;
+        if (!ranged() && !(inside && kind.throwsFromCover())) return false;
         ServerLevel level = (ServerLevel) level();
         Colony colony = Colony.get(level.getServer().overworld());
         Vec3 from = getEyePosition(), to = target.getEyePosition();
@@ -745,8 +809,9 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
             huntPos = w.pos();
         } else if (w == null) {
             order = Order.IDLE;
+            formed = !Float.isNaN(formYaw) && destination != null;
+            post = formed ? destination : position();
             destination = null;
-            post = position();
         } else if (w.target() != null) {
             order = Order.IDLE;
             destination = null;
@@ -816,7 +881,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
             setTarget(null);
             target = null;
         }
-        if (target == null && ranged() && !dry && posture != PASSIVE && tickCount % 2 == 0) {
+        if (target == null && (ranged() || inside) && !dry && posture != PASSIVE && tickCount % 5 == 0) {
             // Ordena por distancia y solo traza la visión hasta el primero que se puede alcanzar.
             target = around(level, position(), reach()).stream()
                     .sorted(java.util.Comparator.comparingDouble(this::distanceToSqr))
@@ -851,7 +916,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
             engaged = inReach(target);
             // Si el blanco queda lejos pero hay otro a mano, cambia a ese.
             if (!engaged && forcedTarget == null && tickCount % (inside || order != Order.IDLE ? 5 : 20) == 0) {
-                LivingEntity near = around(level, position(), inside && !ranged() ? 24 : reach()).stream()
+                LivingEntity near = around(level, position(), reach()).stream()
                         .filter(this::inReach)
                         .min(java.util.Comparator.comparingDouble(this::distanceToSqr)).orElse(null);
                 if (near != null) {
@@ -902,7 +967,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         // Sin órdenes (ni marcha, ni patrulla, ni posición fija) la unidad se maniobra sola.
         // La retaguardia en reposo se atrinchera en su puesto y no maniobra (T35).
         if (!support && posture != PASSIVE && order == Order.IDLE && forcedTarget == null && huntDot == 0 && queued.isEmpty()
-                && !Ordenes.mantienePuesto(rearguard, true, false) && maneuver(level, engaged)) {
+                && !formed && !Ordenes.mantienePuesto(rearguard, true, false) && maneuver(level, engaged)) {
             return;
         }
 
@@ -923,13 +988,9 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
             return;
         }
 
-        // En defensiva, si le pegan de cerca mientras marcha, se defiende y luego sigue.
-        boolean selfDefense = order == Order.MOVE && posture == DEFENSIVE && shelter == null && !ranged() && !support
-                && target != null && target == getLastHurtByMob() && distanceTo(target) < 6;
-        if (selfDefense) {
-            if (engaged) getNavigation().stop();
-            else chase(target);
-        } else if (order == Order.MOVE && (posture != AGGRESSIVE || shelter != null)) {
+        // Una orden de mover manda sobre la postura y el combate: atacan de paso, sin detenerse.
+        // Para avanzar peleando está la orden de atacar (Ctrl + clic derecho).
+        if (order == Order.MOVE) {
             advance();
         } else if (support) {
             tend();
@@ -1048,8 +1109,10 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
     }
 
     private boolean inReach(LivingEntity target) {
-        // Cuerpo a cuerpo atrincherado: golpea a lo que esté pegado al edificio.
-        if (inside && !ranged()) return cover != null && fromLot(target.position()) <= kind.range;
+        // El perro bomba estalla al usarse: solo contra lo que toca el edificio.
+        if (inside && kind.attack == UnitKind.Attack.BOMB) {
+            return cover != null && fromLot(target.position()) <= kind.range;
+        }
         double reach = reach() + target.getBbWidth() / 2;
         return distanceTo(target) <= reach && canSee(target)
                 && (kind != UnitKind.MORTAR && kind != UnitKind.GRENADIER || distanceTo(target) >= 8); // no dispara a quemarropa
@@ -1058,7 +1121,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
     /** En reposo solo persigue cerca de su puesto; avanzando, lo que tenga cerca. */
     private boolean worthChasing(LivingEntity target) {
         boolean marching = order != Order.IDLE;
-        double limit = (marching ? ACQUIRE : LEASH) * (posture == AGGRESSIVE ? 2 : 1);
+        double limit = (marching ? ACQUIRE : formed ? 5 : LEASH) * (posture == AGGRESSIVE ? 2 : 1);
         Vec3 anchor = marching ? position() : post;
         return target.position().distanceToSqr(anchor) <= limit * limit
                 && (chasing > 0 || getSensing().hasLineOfSight(target));
@@ -1080,8 +1143,17 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
 
     private void returnToPost() {
         Vec3 left = post.subtract(position());
-        if (left.horizontalDistanceSqr() < 4) {
+        if (left.horizontalDistanceSqr() < (formed ? 0.16 : 4)) {
             getNavigation().stop();
+            if (formed && getTarget() == null) {
+                setYRot(formYaw);
+                yBodyRot = formYaw;
+                yHeadRot = formYaw;
+            }
+        } else if (formed && left.horizontalDistanceSqr() < 4 && Math.abs(left.y) < 1.5) {
+            // El buscador de rutas para a un bloque: el último paso va directo al puesto.
+            getNavigation().stop();
+            getMoveControl().setWantedPosition(post.x, post.y, post.z, 0.8);
         } else if (tickCount % 20 == 0) {
             Vec3 step = left.length() > 24 ? position().add(left.normalize().scale(24)) : post;
             getNavigation().moveTo(step.x, step.y, step.z, 1.0);
@@ -1171,7 +1243,7 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         if (level().noCollision(this, getBoundingBox().move(to.subtract(position())))) teleportTo(to.x, to.y, to.z);
     }
 
-    private Vec3 grounded(Vec3 p) {
+    Vec3 grounded(Vec3 p) {
         int y = level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(p.x), (int) Math.floor(p.z));
         return new Vec3(p.x, y, p.z);
     }
@@ -1194,12 +1266,20 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         // El Berserker golpea el doble de rápido cuando está herido.
         wait = kind == UnitKind.BERSERKER && getHealth() < getMaxHealth() / 2 ? kind.cooldown / 2 : kind.cooldown;
         level.broadcastEntityEvent(this, ATTACK_EVENT); // lanza la animación en los clientes
+        firma(target.position().add(0, target.getBbHeight() * 0.6, 0));
         switch (kind.attack) {
             case MELEE -> {
                 hit(target, kind.damage);
+                melee(level, target);
+                if (inside) tracer(level, target); // lo arrojado desde arriba
                 sound(SoundEvents.PLAYER_ATTACK_SWEEP, 1);
             }
             case ARROW -> {
+                if (kind == UnitKind.DRONE || kind == UnitKind.SENTRY) { // no disparan flechas
+                    hit(target, kind.damage);
+                    noise(level);
+                    return;
+                }
                 // Desde un edificio o a través de él, la flecha física chocaría: impacto directo.
                 if (inside || !getSensing().hasLineOfSight(target)) {
                     hit(target, kind.damage);
@@ -1211,8 +1291,15 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
             }
             case GRENADE -> {
                 double radius = kind == UnitKind.MORTAR ? 5 : 3.5;
-                for (LivingEntity e : around(level, target.position(), radius)) hit(e, kind.damage);
-                blast(level, target.position());
+                Vec3 at = target.position();
+                double d2 = getEyePosition().distanceTo(at);
+                // Mismos tiempos de vuelo que dibuja client/FirmaRender.
+                int flight = kind == UnitKind.ROCKET ? Math.max(4, (int) (d2 / 2))
+                        : kind == UnitKind.MORTAR ? Math.max(20, (int) (d2 / 1.5)) : Math.max(8, (int) (d2 / 2));
+                com.ejemplo.rtscolony.Proyectiles.lanzar(flight, () -> {
+                    for (LivingEntity e : around(level, at, radius)) hit(e, kind.damage);
+                    blast(level, at);
+                });
             }
             case FLAME -> {
                 Vec3 look = d.normalize();
@@ -1232,7 +1319,8 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
                 for (int jump = 0; jump < 5 && current != null; jump++) {
                     hit(current, kind.damage);
                     Vec3 to = current.getEyePosition();
-                    for (double t = 0; t <= 1; t += 0.1) particles(level, ParticleTypes.ELECTRIC_SPARK, from.lerp(to, t), 1, 0.05);
+                    com.ejemplo.rtscolony.CombatFx.send(level, com.ejemplo.rtscolony.CombatFx.Kind.ARC, from, to, 0);
+                    particles(level, ParticleTypes.ELECTRIC_SPARK, to, 6, 0.3);
                     near.remove(current);
                     from = to;
                     Vec3 at = from;
@@ -1280,8 +1368,9 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
                 sound(SoundEvents.WARDEN_SONIC_BOOM, 1.8F);
             }
             case BOMB -> {
-                for (LivingEntity e : around(level, position(), 4.5)) hit(e, kind.damage);
-                particles(level, ParticleTypes.EXPLOSION, position().add(0, 0.5, 0), 8, 1.5);
+                Vec3 burst = inside ? target.position() : position();
+                for (LivingEntity e : around(level, burst, 4.5)) hit(e, kind.damage);
+                particles(level, ParticleTypes.EXPLOSION, burst.add(0, 0.5, 0), 8, 1.5);
                 level.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), getSoundSource(), 2, 1);
                 lastNoise = -100;
                 noise(level);
@@ -1291,6 +1380,19 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
             default -> {}
         }
         noise(level);
+    }
+
+    /** Lo que distingue a cada unidad cuerpo a cuerpo. */
+    private void melee(ServerLevel level, LivingEntity target) {
+        if (kind == UnitKind.SPEARMAN) { // la estocada alcanza a uno detrás
+            Vec3 behind = target.position().add(target.position().subtract(position()).normalize().scale(1.5));
+            around(level, behind, 1).stream().filter(e -> e != target).findFirst()
+                    .ifPresent(e -> hit(e, kind.damage / 2));
+        } else if (kind == UnitKind.SHIELD) { // empuja y frena
+            target.knockback(1.0, getX() - target.getX(), getZ() - target.getZ());
+        } else if (kind == UnitKind.DOG) { // derriba: la presa queda lenta
+            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 2));
+        }
     }
 
     /** Las automáticas disparan sin pausa, a la cadencia del arma; las demás, según la unidad. */
@@ -1357,7 +1459,12 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
     private void heal(ServerLevel level) {
         if (wait > 0) return;
         boolean repair = kind.attack == UnitKind.Attack.REPAIR;
-        wounded(kind.range).stream().findFirst().ifPresent(e -> {
+        var hurt = wounded(kind.range);
+        if (hurt.isEmpty()) {
+            wait = 5; // sin heridos no hace falta buscar en cada tick
+            return;
+        }
+        hurt.stream().findFirst().ifPresent(e -> {
             e.heal(kind.damage);
             particles(level, repair ? ParticleTypes.CRIT : ParticleTypes.HEART,
                     e.getEyePosition().add(0, 0.5, 0), repair ? 10 : 2, 0.2);
@@ -1439,6 +1546,8 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         tag.putBoolean("Inside", inside);
         tag.putInt("Posture", posture);
         tag.putBoolean("Rearguard", rearguard);
+        tag.putFloat("FormYaw", formYaw);
+        tag.putBoolean("Formed", formed);
         tag.putBoolean("Loose", loose);
         putVec(tag, "Entry", entry);
     }
@@ -1475,6 +1584,8 @@ public class SoldierEntity extends PathfinderMob implements OwnableEntity {
         inside = tag.getBoolean("Inside");
         if (tag.contains("Posture")) posture = tag.getInt("Posture");
         rearguard = tag.getBoolean("Rearguard");
+        formYaw = tag.contains("FormYaw") ? tag.getFloat("FormYaw") : Float.NaN;
+        formed = tag.getBoolean("Formed");
         loose = tag.getBoolean("Loose");
         entry = getVec(tag, "Entry");
         // En partidas anteriores HOLD significaba "en reposo".

@@ -42,10 +42,12 @@ public final class FronteraHorde {
     private FronteraHorde() {}
 
     public static final ModConfigSpec SPEC;
-    private static final ModConfigSpec.IntValue NOISE_LIMIT, MAX_MARCHERS;
+    private static final ModConfigSpec.IntValue NOISE_LIMIT, MAX_MARCHERS, NOISE_RADIUS;
     private static final ModConfigSpec.DoubleValue DENSITY;
     private static final ModConfigSpec.IntValue MAX_LOADED, FULL_AI;
     private static final ModConfigSpec.DoubleValue MORE;
+
+    private static final ModConfigSpec.BooleanValue INDUSTRY, STARTER_PACK;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -61,6 +63,12 @@ public final class FronteraHorde {
                 .defineInRange("ruidoUmbral", 1500, 0, 100000);
         MAX_MARCHERS = builder.comment("Máximo de zombis marchando por ruido a la vez.")
                 .defineInRange("hordaRuidoMax", 200, 0, 2000);
+        NOISE_RADIUS = builder.comment("A cuántos bloques del ruido lo oyen los zombis.")
+                .defineInRange("ruidoRadio", 160, 32, 400);
+        INDUSTRY = builder.comment("Con Create instalado, la ciudad pide productos de fábrica para lo avanzado.")
+                .define("industria", true);
+        STARTER_PACK = builder.comment("Entregar una vez a cada jugador armas, comida, armadura y piezas de Create.")
+                .define("packInicial", true);
         SPEC = builder.build();
     }
 
@@ -136,7 +144,7 @@ public final class FronteraHorde {
     private static boolean trapped(Mob mob, long now) {
         var data = mob.getPersistentData();
         boolean counts = !mob.isNoAi() && !Nests.isNestMob(mob)
-                && (Nests.isAttacking(mob) || FronteraNoise.isMarching(mob, now));
+                && Nests.isAttacking(mob); // los del ruido no se borran
         boolean fighting = mob.getTarget() != null && mob.distanceToSqr(mob.getTarget()) < 16;
         double dx = mob.getX() - data.getDouble("rtsX"), dz = mob.getZ() - data.getDouble("rtsZ");
         if (!counts || fighting || now - data.getLong("rtsGolpe") < 100 || !data.contains("rtsDesde")
@@ -163,8 +171,20 @@ public final class FronteraHorde {
         }
     }
 
+    static boolean starterPack() {
+        return STARTER_PACK.get();
+    }
+
+    static boolean industry() {
+        return INDUSTRY.get();
+    }
+
     static int noiseLimit() {
         return NOISE_LIMIT.get();
+    }
+
+    static int noiseRadius() {
+        return NOISE_RADIUS.get();
     }
 
     static int maxMarchers(ServerLevel level) {
@@ -238,8 +258,11 @@ public final class FronteraHorde {
     private static void tick(ServerTickEvent.Post event) {
         ServerLevel level = event.getServer().overworld();
         if (!isFrontera(level)) return;
-        FronteraNoise.tick(level);
-        if (level.getGameTime() % 20 != 0) return;
+        if (level.getGameTime() % 20 != 0) {
+            // Los puntos se vuelven entidad 4 veces por segundo, sin esperar a la pasada completa.
+            if (level.getGameTime() % 5 == 0) FronteraDots.get(level).aparecer(level);
+            return;
+        }
         sleepAndWake(level);
         if (level.getDifficulty() == Difficulty.PEACEFUL) return;
         long seed = FronteraDensity.seedOf(level.getChunkSource().randomState().getOrCreateNoise(SEED_NOISE));

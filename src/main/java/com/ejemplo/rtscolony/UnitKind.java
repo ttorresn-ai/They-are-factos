@@ -53,6 +53,29 @@ public enum UnitKind {
         return this == CROSSBOW || this == RANGER || this == BERSERKER || this == HALBERDIER;
     }
 
+    /** No atacan a distancia. Cualquier tipo de ataque nuevo cuenta como de rango. */
+    public boolean ranged() {
+        return attack != Attack.MELEE && attack != Attack.SLAM && attack != Attack.BOMB
+                && attack != Attack.HEAL && attack != Attack.REPAIR && attack != Attack.BUFF;
+    }
+
+    /** De cuerpo a cuerpo: atrincheradas arrojan proyectiles desde arriba. */
+    public boolean throwsFromCover() {
+        return attack == Attack.MELEE || attack == Attack.SLAM;
+    }
+
+    /** Alcance dentro de un edificio con esa ventaja. Los chorros (fuego, hielo) ganan la mitad. */
+    public double coverRange(int bonus) {
+        if (throwsFromCover()) return Math.max(range, 6 + bonus);
+        if (!ranged()) return range;
+        return range + (attack == Attack.FLAME || attack == Attack.FROST ? bonus / 2 : bonus);
+    }
+
+    /** Plazas que ocupa en un edificio: una unidad enorme llena el tramo, pero cabe. */
+    public int garrisonCost(int slots) {
+        return Math.min(supply(), slots);
+    }
+
     /** Máquinas: las repara el Ingeniero, el Médico no las cura. */
     public boolean isMachine() {
         return this == DRONE || this == SENTRY || this == WALKER || this == COLOSSUS;

@@ -1,10 +1,7 @@
 package com.ejemplo.rtscolony;
 
 import com.ejemplo.rtscolony.worldgen.FronteraField;
-import com.ejemplo.rtscolony.worldgen.FronteraPopulation;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +14,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -30,8 +26,8 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 
 /**
- * El ruido se acumula por zona y se disipa con el tiempo. Si pasa del umbral, llega una horda: despierta a los
- * dormidos de alrededor, trae refuerzos de fuera de la vista y unos van al ruido y otros a la ciudad.
+ * El ruido se acumula por zona y se disipa con el tiempo. Si pasa del umbral, los zombis que ya están dentro
+ * del radio van hasta el punto donde sonó. No aparece ninguno nuevo ni van a la ciudad por su cuenta.
  */
 public final class FronteraNoise {
     private FronteraNoise() {}
@@ -41,16 +37,16 @@ public final class FronteraNoise {
     private static final int EXPLOSION = 150, PLAYER_SHOT = 15;
     /** Ruidos a menos de esto se suman en la misma zona. */
     private static final int ZONE = 96;
-    private static final int CALL_RADIUS = 192, CITY_RADIUS = 600, COOLDOWN_SECONDS = 600;
+    private static final int COOLDOWN_SECONDS = 60;
     private static final int MARCH_TICKS = 20 * 60 * 5;
 
     private static final String GOAL_X = "rtscolony_ruido_x", GOAL_Z = "rtscolony_ruido_z";
-    private static final String UNTIL = "rtscolony_marcha", CITY_AT = "rtscolony_a_la_ciudad";
+    private static final String UNTIL = "rtscolony_marcha";
 
     private static final class Zone {
         BlockPos pos;
         double level;
-        int cooldown, hordes;
+        int cooldown;
         boolean warned;
 
         Zone(BlockPos pos) {
@@ -58,10 +54,7 @@ public final class FronteraNoise {
         }
     }
 
-    private record Arrival(BlockPos pos, BlockPos goal) {}
-
     private static final List<Zone> ZONES = new ArrayList<>();
-    private static final ArrayDeque<Arrival> ARRIVALS = new ArrayDeque<>();
     private static final Map<Player, Long> LAST_SHOT = new HashMap<>();
     private static int marching;
     private static int rest; // segundos sin hordas nuevas, en cualquier zona
@@ -73,7 +66,6 @@ public final class FronteraNoise {
 
     static void clear() {
         ZONES.clear();
-        ARRIVALS.clear();
         LAST_SHOT.clear();
         marching = 0;
         rest = 0;
@@ -114,16 +106,6 @@ public final class FronteraNoise {
         }
     }
 
-    /** Cada tick: trae de a pocos a los que faltan, para no dar un tirón. */
-    static void tick(ServerLevel level) {
-        for (int i = 0; i < 6 && !ARRIVALS.isEmpty(); i++) {
-            Arrival a = ARRIVALS.poll();
-            Mob mob = FronteraHorde.spawn(level, a.pos.getX(), a.pos.getZ(),
-                    FronteraPopulation.danger(a.pos.getX(), a.pos.getZ()));
-            if (mob != null) march(level, mob, a.goal);
-        }
-    }
-
     /** Una vez por segundo: disipa el ruido, lanza hordas y empuja a las que van en camino. */
     static void second(ServerLevel level, List<Mob> horde) {
         marching = 0;
@@ -146,7 +128,6 @@ public final class FronteraNoise {
                 z.level = 0;
                 z.warned = false;
                 z.cooldown = cooldown;
-                z.hordes++;
                 rest = cooldown;
             } else if (z.level >= limit / 2 && !z.warned) {
                 z.warned = true;
@@ -178,7 +159,23 @@ public final class FronteraNoise {
 
     private static void launch(ServerLevel level, Zone zone, List<Mob> horde) {
         BlockPos source = zone.pos;
-        announce(level, "¡Una horda oyó el ruido! (" + source.getX() + ", " + source.getZ() + ")",
+        int radius = FronteraHorde.noiseRadius();
+        int room = FronteraHorde.maxMarchers(level) - marching;
+        long now = level.getGameTime();
+        int called = 0;
+        for (Mob mob : horde) {
+            if (room <= 0) break;
+            if (!isMarching(mob, now) && !Nests.isAttacking(mob)
+                    && mob.blockPosition().distSqr(source) < (double) radius * radius) {
+                march(level, mob, source);
+                room--;
+                called++;
+            }
+        }
+        called += FronteraDots.get(level).call(source, radius, Math.max(0, room));
+        if (called == 0) return; // no había nadie cerca
+
+        announce(level, "¡" + called + " zombis oyeron el ruido! (" + source.getX() + ", " + source.getZ() + ")",
                 ChatFormatting.RED);
         Colony colony = Colony.get(level);
         colony.log(level, "Horda atraída por el ruido en X " + source.getX() + ", Z " + source.getZ());
@@ -188,69 +185,14 @@ public final class FronteraNoise {
         }
         AvisosVoz.horda(level, VozEpica.Aviso.HORDA_1);
         CombatFx.send(level, CombatFx.Kind.HORDA, Vec3.atCenterOf(source));
-        int room = FronteraHorde.maxMarchers(level) - marching - ARRIVALS.size();
-        for (Mob mob : horde) {
-            if (room <= 0) break;
-            if (!isMarching(mob, level.getGameTime())
-                    && mob.blockPosition().distSqr(source) < CALL_RADIUS * CALL_RADIUS) {
-                march(level, mob, source);
-                room--;
-            }
-        }
-
-        FronteraDots.get(level).call(source, CALL_RADIUS, Math.max(0, room));
-
-        // Refuerzos: cuantos más lejos del inicio y más veces repitas en la zona, más.
-        float danger = FronteraPopulation.danger(source.getX(), source.getZ());
-        int baseSize = Math.round((25 + 50 * danger) * (1 + 0.5F * Math.min(2, zone.hordes)));
-        int size = Math.min(room, colony.difficulty().hordeSize(baseSize));
-        RandomSource random = level.getRandom();
-        double heading = random.nextDouble() * Math.PI * 2;
-        for (int tries = 0; size > 0 && tries < 600; tries++) {
-            if (tries % 100 == 99) heading = random.nextDouble() * Math.PI * 2; // ese lado no sirve
-            double angle = heading + (random.nextDouble() - 0.5) * 0.7, far = 56 + random.nextInt(32);
-            BlockPos spot = source.offset((int) (Math.cos(angle) * far), 0, (int) (Math.sin(angle) * far));
-            if (colony.safe(spot.getX(), spot.getZ())) { // sale fuera de la zona segura, por ese mismo lado
-                BlockPos center = colony.safeCenter();
-                double out = Colony.SAFE_RADIUS + 4 + random.nextInt(24);
-                spot = new BlockPos(center.getX() + (int) (Math.cos(angle) * out), spot.getY(),
-                        center.getZ() + (int) (Math.sin(angle) * out));
-            }
-            if (!level.isPositionEntityTicking(spot) || level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                    spot.getX(), spot.getZ()) != FronteraField.GROUND || nearSomeone(level, spot)
-                    || FronteraPaths.forest(level, spot.getX(), spot.getZ())) {
-                continue;
-            }
-            ARRIVALS.add(new Arrival(spot, source));
-            size--;
-        }
     }
 
-    /** Que no aparezcan a la vista, encima de un jugador o dentro de la ciudad. */
-    private static boolean nearSomeone(ServerLevel level, BlockPos spot) {
-        for (ServerPlayer p : level.players()) {
-            if (p.blockPosition().distSqr(spot) < 40 * 40) return true;
-        }
-        return Colony.get(level).sites().stream().anyMatch(s -> s.distanceSqr(spot) < 32 * 32);
-    }
-
-    private static BlockPos city(ServerLevel level, BlockPos from) {
-        return Colony.get(level).sites().stream()
-                .filter(s -> s.townHall() && s.standing() && s.distanceSqr(from) < CITY_RADIUS * CITY_RADIUS)
-                .min(Comparator.comparingDouble(s -> s.distanceSqr(from)))
-                .map(s -> s.closest(from)).orElse(null);
-    }
-
-    /** La mitad va directo a la ciudad; la otra, al ruido y después a la ciudad. */
+    /** Marcha solo hasta el punto del ruido. */
     static void march(ServerLevel level, Mob mob, BlockPos source) {
-        BlockPos city = city(level, source);
-        boolean straight = city != null && (mob.getId() & 1) == 0;
         CompoundTag data = mob.getPersistentData();
-        long now = level.getGameTime();
-        data.putLong(UNTIL, now + MARCH_TICKS);
-        data.putLong(CITY_AT, straight ? 0 : now + 20 * 60);
-        data.putInt(GOAL_X, straight ? city.getX() : source.getX());
-        data.putInt(GOAL_Z, straight ? city.getZ() : source.getZ());
+        data.putLong(UNTIL, level.getGameTime() + MARCH_TICKS);
+        data.putInt(GOAL_X, source.getX());
+        data.putInt(GOAL_Z, source.getZ());
         AttributeInstance follow = mob.getAttribute(Attributes.FOLLOW_RANGE);
         if (follow != null && follow.getBaseValue() < 40) follow.setBaseValue(40);
         mob.setNoAi(false);
@@ -262,17 +204,11 @@ public final class FronteraNoise {
         CompoundTag data = mob.getPersistentData();
         double dx = data.getInt(GOAL_X) - mob.getX(), dz = data.getInt(GOAL_Z) - mob.getZ();
         double far = Math.hypot(dx, dz);
-        long cityAt = data.getLong(CITY_AT);
-        if (cityAt > 0 && (far < 12 || now > cityAt)) {
-            data.putLong(CITY_AT, 0);
-            BlockPos city = city(level, mob.blockPosition());
-            if (city != null) {
-                data.putInt(GOAL_X, city.getX());
-                data.putInt(GOAL_Z, city.getZ());
-            }
+        if (far < 6) { // llegó: se queda rondando por aquí
+            data.putLong(UNTIL, 0);
+            FronteraDots.anchor(mob, data.getInt(GOAL_X), data.getInt(GOAL_Z));
             return;
         }
-        if (far < 4) return;
         var way = FronteraPaths.step(level, mob.getX(), mob.getZ(), data.getInt(GOAL_X), data.getInt(GOAL_Z));
         if (way.waiting()) return;
         double wx = way.x() - mob.getX(), wz = way.z() - mob.getZ();

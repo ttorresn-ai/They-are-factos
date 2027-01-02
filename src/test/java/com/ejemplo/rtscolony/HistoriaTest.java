@@ -63,7 +63,7 @@ class HistoriaTest {
             assertFalse(p.label.isBlank());
             assertFalse(p.estilo.isBlank());
         }
-        assertEquals(4, Historia.Arco.values().length);
+        assertEquals(5, Historia.Arco.values().length);
         Set<String> titles = new HashSet<>();
         for (Historia.Arco a : Historia.Arco.values()) {
             assertFalse(a.label.isBlank());

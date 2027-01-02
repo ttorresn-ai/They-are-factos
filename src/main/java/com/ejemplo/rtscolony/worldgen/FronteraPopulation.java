@@ -26,22 +26,15 @@ public final class FronteraPopulation {
         Random r = new Random(seed ^ (chunkX * 341873128712L + chunkZ * 132897987541L));
         float danger = danger(x0 + 8, z0 + 8);
 
-        // Densidad según lo que hay en el chunk: solo en terreno abierto, nunca en los bosques.
-        double rate = 0;
-        for (int[] s : new int[][] {{3, 3}, {12, 3}, {8, 8}, {3, 12}, {12, 12}}) {
-            rate += switch (field.column(x0 + s[0], z0 + s[1]).zone()) {
-                case PLAIN, ROCK, DEPOSIT, SHORE -> 0.55;
-                default -> 0;
-            };
-        }
-        rate = rate / 5 * (1.5 + 3 * danger) * density;
-        scatter(out, field, r, x0 + 8, z0 + 8, 8, (int) (rate + r.nextDouble()), danger);
-
-        // Nidos: grupos grandes dormidos, solo lejos del inicio.
-        if (Math.hypot(x0, z0) > 200 && r.nextDouble() < 0.012 + 0.02 * danger) {
-            int size = (int) Math.round((6 + r.nextInt(6) + 10 * danger) * density);
-            scatter(out, field, r, x0 + 8, z0 + 8, 6, size, danger);
-        }
+        // Solo dentro de las zonas infestadas: más apretados hacia el centro y el doble sobre un yacimiento.
+        int cx = x0 + 8, cz = z0 + 8, cell = FronteraZonas.CELL;
+        var zona = FronteraZonas.zona(field, seed, Math.floorDiv(cx, cell), Math.floorDiv(cz, cell));
+        if (zona == null) return out;
+        double d = Math.hypot(cx - zona.x(), cz - zona.z());
+        if (d > zona.radius() + 8) return out;
+        double rate = (3 + 5 * danger) * (1 - 0.5 * Math.min(1, d / zona.radius())) * density;
+        if (zona.recurso() != FronteraZonas.Recurso.NINGUNO) rate *= 2;
+        scatter(out, field, r, cx, cz, 8, (int) (rate + r.nextDouble()), danger);
         return out;
     }
 

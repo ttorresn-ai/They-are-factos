@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "rtscolony:block/salida_nether"
+    }
+  }
+}

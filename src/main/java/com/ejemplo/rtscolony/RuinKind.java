@@ -14,7 +14,8 @@ public enum RuinKind {
     MILITARY("Búnker o castillo", 40, 200, 80, 120, 200, 100, 40, 8, "Bunker", "Castle"),
     OTHER("Edificio", 80, 120, 40, 80, 40, 20, 20, 0),
     EMERGENCY("Parque de bomberos", 70, 180, 40, 180, 120, 60, 80, 2, "FireStation", "Fire"),
-    POLICE("Comisaría", 50, 200, 20, 260, 150, 20, 30, 4, "Police", "Comisaria");
+    POLICE("Comisaría", 50, 200, 20, 260, 150, 20, 30, 4, "Police", "Comisaria"),
+    GAS("Gasolinera", 20, 40, 20, 150, 120, 200, 40, 0, "GasStation");
 
     public final String label;
     private final int[] loot;

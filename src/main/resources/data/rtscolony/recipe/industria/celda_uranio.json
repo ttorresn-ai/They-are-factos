@@ -1,0 +1,32 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "rtscolony:concentrado_uranio"
+    },
+    {
+      "item": "rtscolony:concentrado_uranio"
+    },
+    {
+      "item": "rtscolony:concentrado_uranio"
+    },
+    {
+      "tag": "c:ingots/iron"
+    },
+    {
+      "item": "rtscolony:plastico"
+    }
+  ],
+  "results": [
+    {
+      "id": "rtscolony:celda_uranio"
+    }
+  ],
+  "heat_requirement": "heated"
+}

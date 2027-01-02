@@ -215,14 +215,14 @@ public final class Army {
         for (var e : player.serverLevel().getAllEntities()) {
             if (e instanceof SoldierEntity s && s.isAlive() && shelter.from().equals(s.shelterPos())
                     && !troops.contains(s)) {
-                used += s.kind().supply();
+                used += s.kind().garrisonCost(shelter.slots());
             }
         }
         List<UUID> rest = new java.util.ArrayList<>();
         boolean any = false;
         for (SoldierEntity s : troops) {
-            if (s.canGarrison() && used + s.kind().supply() <= shelter.slots()) {
-                used += s.kind().supply();
+            if (s.canGarrison() && used + s.kind().garrisonCost(shelter.slots()) <= shelter.slots()) {
+                used += s.kind().garrisonCost(shelter.slots());
                 any = true;
                 if (!shelter.from().equals(s.shelterPos())) s.orderGarrison(shelter);
             } else {
@@ -274,7 +274,7 @@ public final class Army {
                 .map(m -> m.position().subtract(from))
                 .min(java.util.Comparator.comparingDouble(Vec3::lengthSqr))
                 .orElse(Vec3.directionFromRotation(0, player.getYRot()));
-        place(troops, center, center, facing, false, false, false, formation);
+        place(troops, center, center, facing, false, false, false, formation, 0);
     }
 
     public static boolean order(ServerPlayer player, List<UUID> ids, BlockPos ground, boolean attack, boolean patrol, boolean queue) {
@@ -284,6 +284,12 @@ public final class Army {
     /** Marcha en formación, mirando hacia el destino. */
     public static boolean order(ServerPlayer player, List<UUID> ids, BlockPos ground, boolean attack, boolean patrol,
             boolean queue, int formation) {
+        return order(player, ids, ground, attack, patrol, queue, formation, Float.NaN, 0);
+    }
+
+    /** {@code rumbo} en grados (NaN = mirar al destino) y {@code frente} = unidades por fila (0 = automático). */
+    public static boolean order(ServerPlayer player, List<UUID> ids, BlockPos ground, boolean attack, boolean patrol,
+            boolean queue, int formation, float rumbo, int frente) {
         List<SoldierEntity> selected = withDrivers(mine(player, ids));
         if (selected.isEmpty()) return false;
         Vec3 target = Vec3.atBottomCenterOf(ground.above());
@@ -303,15 +309,15 @@ public final class Army {
         Vec3 center = Vec3.ZERO;
         for (SoldierEntity s : troops) center = center.add(s.position());
         center = center.scale(1.0 / troops.size());
-        place(troops, center, target, target.subtract(center), attack, patrol, queue, formation);
+        Vec3 facing = Float.isFinite(rumbo) ? Vec3.directionFromRotation(0, rumbo) : target.subtract(center);
+        place(troops, center, target, facing, attack, patrol, queue, formation, frente);
         return true;
     }
 
     private static void place(List<SoldierEntity> troops, Vec3 center, Vec3 target, Vec3 facing, boolean attack,
-            boolean patrol, boolean queue, int formation) {
+            boolean patrol, boolean queue, int formation, int frente) {
         Vec3 forward = facing.multiply(1, 0, 1);
         forward = forward.lengthSqr() < 0.01 ? new Vec3(0, 0, 1) : forward.normalize();
-        Vec3 side = new Vec3(-forward.z, 0, forward.x);
         double slowest = troops.stream().mapToDouble(s -> s.getAttributeValue(
                 net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)).min().orElse(0.3);
         // Cálculo puro en Ordenes: posiciones por rol, alcance y retaguardia (T35).
@@ -319,17 +325,25 @@ public final class Army {
         int[] roles = new int[n];
         double[] ranges = new double[n];
         boolean[] rear = new boolean[n];
+        double[] xs = new double[n], zs = new double[n];
         for (int i = 0; i < n; i++) {
             SoldierEntity s = troops.get(i);
             roles[i] = s.kind().role();
             ranges[i] = s.range();
             rear[i] = s.rearguard();
+            xs[i] = s.getX();
+            zs[i] = s.getZ();
         }
-        Ordenes.Puesto[] spots = Ordenes.formacion(formation, roles, ranges, rear);
+        double[][] spots = Ordenes.destinos(formation, roles, ranges, rear, xs, zs,
+                target.x, target.z, forward.x, forward.z, frente);
+        float yaw = (float) Math.toDegrees(Math.atan2(-forward.x, forward.z));
         for (int i = 0; i < n; i++) {
             SoldierEntity s = troops.get(i);
-            Ordenes.Puesto p = spots[i];
-            s.orderMove(target.add(side.scale(p.lateral())).subtract(forward.scale(p.fondo())), attack, patrol, queue);
+            Vec3 spot = new Vec3(spots[i][0], target.y, spots[i][1]);
+            // Cada puesto a la altura de su suelo: con una sola altura, en cuestas no llegaban nunca.
+            if (s.level().isLoaded(BlockPos.containing(spot))) spot = s.grounded(spot);
+            s.orderMove(spot, attack, patrol, queue);
+            if (!patrol) s.keepFormation(yaw);
             s.pace(slowest / s.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED));
         }
     }

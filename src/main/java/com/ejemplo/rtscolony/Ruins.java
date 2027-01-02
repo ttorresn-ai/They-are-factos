@@ -1,5 +1,8 @@
 package com.ejemplo.rtscolony;
 
+import com.ejemplo.rtscolony.worldgen.FronteraCiudad;
+import com.ejemplo.rtscolony.worldgen.FronteraDecor;
+import com.ejemplo.rtscolony.worldgen.FronteraField;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -120,6 +123,11 @@ public final class Ruins extends SavedData {
         return tag;
     }
 
+    /** Edificios de la ciudad caída que ya son de la colonia. */
+    int owned() {
+        return (int) ruins.values().stream().filter(r -> r.state == OWNED).count();
+    }
+
     int rescued() {
         return rescued;
     }
@@ -133,7 +141,7 @@ public final class Ruins extends SavedData {
     // ---------- Ciclo ----------
 
     public void tick(ServerLevel level) {
-        if (!CityWorldBridge.available()) return;
+        if (!CityWorldBridge.available() && !FronteraHorde.isFrontera(level)) return;
         long time = level.getGameTime();
         if (time % 40 == 0) scan(level);
         if (time % 20 != 0) return;
@@ -190,19 +198,31 @@ public final class Ruins extends SavedData {
     }
 
     private void record(ServerLevel level, Colony colony, int x, int z) {
-        BlockPos probe = new BlockPos(x * SIDE + 8, 64, z * SIDE + 8);
-        var lot = CityWorldBridge.lot(level, probe);
-        if (lot.isEmpty()) return;
+        int street;
+        RuinKind found;
+        int infectados = INFECTED_PERCENT;
+        if (FronteraHorde.isFrontera(level)) {
+            long seed = FronteraDecor.seed(level);
+            street = FronteraField.GROUND - 1;
+            var plano = FronteraCiudad.lote(new FronteraField(seed), seed, x, z);
+            found = kindOf(plano.tipo());
+            if (plano.ruinas()) infectados = 55; // los distritos derrumbados están peor
+        } else {
+            var lot = CityWorldBridge.lot(level, new BlockPos(x * SIDE + 8, 64, z * SIDE + 8));
+            if (lot.isEmpty()) return;
+            street = lot.get().streetLevel();
+            found = lot.get().style().equals("STRUCTURE") ? RuinKind.of(lot.get().lotClass()) : null;
+        }
         Ruin ruin = new Ruin();
         ruin.x = x;
         ruin.z = z;
-        ruin.y = lot.get().streetLevel();
+        ruin.y = street;
         ruin.kind = RuinKind.OTHER;
         ruin.state = DONE; // lo que no sea edificio queda anotado para no volver a mirarlo
         ruins.put(ChunkPos.asLong(x, z), ruin);
         setDirty();
 
-        RuinKind kind = lot.get().style().equals("STRUCTURE") ? RuinKind.of(lot.get().lotClass()) : null;
+        RuinKind kind = found;
         if (kind == null || colony.usesArea(ruin.from(), SIDE)) return;
         ruin.height = height(level, ruin);
         if (ruin.height < 5) return; // plano, o ya demolido
@@ -210,10 +230,23 @@ public final class Ruins extends SavedData {
         RandomSource random = RandomSource.create(level.getSeed() ^ ChunkPos.asLong(x, z) * 31L);
         int roll = random.nextInt(100);
         boolean home = colony.nearTownHall(ruin.from().offset(8, 0, 8), 64);
-        ruin.state = roll < INFECTED_PERCENT ? (home ? EMPTY : INFECTED)
-                : roll < INFECTED_PERCENT + SURVIVOR_PERCENT ? SURVIVORS : EMPTY;
+        ruin.state = roll < infectados ? (home ? EMPTY : INFECTED)
+                : roll < infectados + SURVIVOR_PERCENT ? SURVIVORS : EMPTY;
         ruin.hp = ruin.maxHp();
         ruin.people = ruin.state == SURVIVORS ? 2 + random.nextInt(4) : 0;
+    }
+
+    private static RuinKind kindOf(FronteraCiudad.Tipo tipo) {
+        return switch (tipo) {
+            case CASA, DEPARTAMENTOS -> RuinKind.HOUSE;
+            case RASCACIELOS -> RuinKind.OFFICE;
+            case SUPERMERCADO -> RuinKind.STORE;
+            case GASOLINERA -> RuinKind.GAS;
+            case ALMACEN -> RuinKind.WAREHOUSE;
+            case HOSPITAL -> RuinKind.HOSPITAL;
+            case COMISARIA -> RuinKind.POLICE;
+            case CALLE, NADA -> null;
+        };
     }
 
     private static int height(ServerLevel level, Ruin ruin) {
@@ -382,9 +415,34 @@ public final class Ruins extends SavedData {
                     + colony.addLoot(ruin.kind.loot(ruin.height, danger(colony, ruin), colony.difficulty())));
             return;
         }
-        ruin.state = DONE;
+        demolish(level, colony, ruin, key);
+    }
+
+    private void demolish(ServerLevel level, Colony colony, Ruin ruin, long key) {
+        targetsOf(level, key).forEach(Entity::discard);
+        targets.remove(key);
+        ruin.state = DONE; // antes del golpe: así una reacción en cadena no lo repite
+        setDirty();
         colony.collapse(level, ruin.from(), SIDE);
         say(level, ruin.kind.label + " demolido");
+        Derrumbe.golpe(level, ruin.from(), SIDE, ruin.height, ruin.kind == RuinKind.GAS);
+    }
+
+    /** Daño de un derrumbe cercano. Los edificios con sobrevivientes se respetan. */
+    void splash(ServerLevel level, double x, double z, double radius, int amount) {
+        Colony colony = Colony.get(level);
+        List<Long> near = ruins.entrySet().stream()
+                .filter(e -> e.getValue().state != DONE && e.getValue().state != SURVIVORS
+                        && e.getValue().distance(x, z) <= radius)
+                .map(Map.Entry::getKey).toList();
+        for (long key : near) {
+            Ruin ruin = ruins.get(key);
+            if (ruin.state == DONE) continue; // ya cayó en la cadena
+            if (colony.usesArea(ruin.from(), SIDE)) continue; // ahí ya hay un edificio tuyo
+            ruin.hp -= amount;
+            setDirty();
+            if (ruin.hp <= 0) demolish(level, colony, ruin, key);
+        }
     }
 
     /** De 2 a 6 por oleada y de 16 a 40 vivos a la vez, según el peligro. */

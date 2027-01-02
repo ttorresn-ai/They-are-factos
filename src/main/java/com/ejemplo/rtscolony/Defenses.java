@@ -45,6 +45,8 @@ final class Defenses {
         }
     }
 
+    private int bursts;
+
     /** Devuelve la recarga en ticks, o 0 si no disparó. */
     private int fire(ServerLevel level, Post p, Predicate<int[]> pay, long now) {
         Vec3 from = Vec3.atCenterOf(p.top());
@@ -56,6 +58,10 @@ final class Defenses {
                 CombatFx.send(level, CombatFx.Kind.SHOT, from, at.add(0, 1, 0), -1);
                 damage(level, at, 1.8, powder(level, 6 * lv));
                 sound(level, p.top(), SoundEvents.FIREWORK_ROCKET_BLAST, 2, 0.8F);
+                // Una caja por cada 30 ráfagas; sin munición dispara a un tercio del ritmo.
+                Colony city = Colony.get(level.getServer().overworld());
+                if (city.lacks(level, Industria.Producto.MUNICION, 1) != null) return 30;
+                if (++bursts % 30 == 0) city.spend(level, Industria.Producto.MUNICION, 1);
                 return 10;
             }
             case MISSILE_SILO, CAR_MISSILE -> {
@@ -76,7 +82,11 @@ final class Defenses {
                     }
                 }
                 if (!guided) at = cluster(level, from, silo ? 48 : 20, silo ? 250 + 75 * lv : 150, silo ? 6 : 4);
-                if (at == null || !pay.test(ammo(silo ? 10 : 4, silo ? 10 : 4))) return 0;
+                Colony city = Colony.get(level.getServer().overworld());
+                int boxes = silo ? 3 : 2;
+                if (at == null || city.lacks(level, Industria.Producto.MUNICION, boxes) != null
+                        || !pay.test(ammo(silo ? 10 : 4, silo ? 10 : 4))) return 0;
+                city.spend(level, Industria.Producto.MUNICION, boxes);
                 int flight = 60;
                 CombatFx.send(level, CombatFx.Kind.MISSILE, from, at, flight);
                 strikes.add(new Strike(now + flight, at, silo ? 8 + lv : 5, powder(level, silo ? 45 : 30)));
@@ -85,7 +95,10 @@ final class Defenses {
             }
             case AIRSHIP_DOCK -> {
                 Vec3 at = cluster(level, from, 32, 200 + 40 * lv, 4);
-                if (at == null || !pay.test(ammo(4, 8))) return 0;
+                Colony city = Colony.get(level.getServer().overworld());
+                if (at == null || city.lacks(level, Industria.Producto.MUNICION, 2) != null
+                        || !pay.test(ammo(4, 8))) return 0;
+                city.spend(level, Industria.Producto.MUNICION, 2);
                 for (int i = 0; i < 2 + lv; i++) {
                     Vec3 hit = at.add((i - lv) * 4.0, 0, (i % 2) * 3.0);
                     int fall = 40 + i * 10;

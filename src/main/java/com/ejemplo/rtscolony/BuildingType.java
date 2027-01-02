@@ -90,7 +90,9 @@ public enum BuildingType {
     // T39: Búnker pesado de lategame (usa la plantilla del refugio acorazado).
     BUNKER("Búnker", "refugio", 1, 150, 320, 0),
     // T40: Bazar físico de la colonia (reutiliza la plantilla del mercado; siempre al final).
-    SHOP("Bazar", "mercado", 1, 80, 60, 0);
+    SHOP("Bazar", "mercado", 1, 80, 60, 0),
+    // Manda expediciones al Nether (plantillas de tools/portal.py; siempre al final).
+    NETHER_PORTAL("Portal", "portal", 1, 150, 250, 0);
 
     public static final int CELL = 15;
     public static final int MAX_LEVEL = 3;

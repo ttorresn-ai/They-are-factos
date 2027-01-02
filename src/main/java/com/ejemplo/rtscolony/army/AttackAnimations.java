@@ -112,13 +112,25 @@ final class AttackAnimations {
         ModelPart right = m.rightArm, left = m.leftArm, body = m.body;
         boolean fighting = t >= 0 && t < kind.cooldown + 20; // mantiene la postura entre golpes
         switch (kind) {
-            case MILITIA, SHIELD -> { // tajo cruzado
+            case SHIELD -> { // empujón con el escudo y porrazo
+                if (fighting) {
+                    float p = pulse(t, 8);
+                    left.xRot = -1.3F - 0.3F * p;
+                    left.yRot = 0.4F;
+                    left.z = -4 * p;
+                    body.xRot = 0.3F * p;
+                }
+                if (t >= 8 && t < 18) right.xRot = chop(t - 8, 10, right.xRot);
+            }
+            case DRIVER -> { // golpe corto de llave
+                if (t >= 0 && t < 10) right.xRot = chop(t, 10, right.xRot);
+            }
+            case MILITIA -> { // tajo cruzado
                 if (t >= 0 && t < 10) {
                     right.xRot = chop(t, 10, right.xRot);
                     right.yRot = -0.5F * pulse(t, 10);
                     body.yRot = 0.35F * pulse(t, 10);
                 }
-                if (kind == UnitKind.SHIELD && fighting) left.xRot = -1.0F - 0.4F * pulse(t, 8);
             }
             case SPEARMAN -> { // estocada
                 if (fighting) {

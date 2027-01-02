@@ -79,7 +79,8 @@ public final class Historia {
         AYUNTAMIENTO("Ayuntamiento en pie"),
         SIN_INFECCION("infección contenida"),
         SOLVENTE("cuentas al día"),
-        SIN_APAGON("luz restablecida");
+        SIN_APAGON("luz restablecida"),
+        RUINAS("edificios recuperados");
 
         public final String label;
 
@@ -93,7 +94,18 @@ public final class Historia {
             int dia, int[] stock, int poblacion, int tropas, int casas, int productores,
             int laboratorios, int bancos, int hospitales, int escuelas, int murallas,
             int defensas, int plantas, int investigaciones, int infectados, int diasEnPie,
-            boolean ayuntamiento, boolean sinPagar, boolean apagon, boolean fundada) {
+            boolean ayuntamiento, boolean sinPagar, boolean apagon, boolean fundada, int ruinas) {
+
+        /** Mundo sin ciudades: ruinas vale -1 y el arco de la ciudad caída no sale. */
+        public Estado(int dia, int[] stock, int poblacion, int tropas, int casas, int productores,
+                      int laboratorios, int bancos, int hospitales, int escuelas, int murallas,
+                      int defensas, int plantas, int investigaciones, int infectados, int diasEnPie,
+                      boolean ayuntamiento, boolean sinPagar, boolean apagon, boolean fundada) {
+            this(dia, stock, poblacion, tropas, casas, productores, laboratorios, bancos, hospitales,
+                    escuelas, murallas, defensas, plantas, investigaciones, infectados, diasEnPie,
+                    ayuntamiento, sinPagar, apagon, fundada, -1);
+        }
+
 
         public Estado {
             int[] copia = new int[RESOURCES];
@@ -238,7 +250,16 @@ public final class Historia {
                 p("Tres fuentes de riqueza", "Ten tres productores activos explotando el terreno de la comarca.",
                         Objetivo.PRODUCTORES, 3, null, recompensa(60, 40, 20, 40, 10, 0, 0, 0)),
                 p("Hierro para las obras", "Almacena hierro suficiente para reparar armas y levantar máquinas.",
-                        Objetivo.RECURSO, 80, Economy.Resource.IRON, recompensa(30, 30, 40, 60, 0, 20, 10, 0))));
+                        Objetivo.RECURSO, 80, Economy.Resource.IRON, recompensa(30, 30, 40, 60, 0, 20, 10, 0)))),
+        CAIDA("Los que cayeron antes",
+                "Estas calles fueron una ciudad como la tuya. Cayó desde dentro: recupera lo que dejó y no repitas su final.",
+                Perfil.MEDICO, List.of(
+                p("La primera puerta", "Ve a la ciudad caída, púrgala o rescata a su gente y recupera un edificio.",
+                        Objetivo.RUINAS, 1, null, recompensa(60, 60, 40, 40, 0, 0, 0, 0)),
+                p("Barrio recuperado", "Recupera tres edificios: comida, medicinas y armas siguen ahí dentro.",
+                        Objetivo.RUINAS, 3, null, recompensa(40, 40, 60, 80, 40, 0, 0, 0)),
+                p("Lo que a ellos les faltó", "La ciudad cayó por la infección: ten tu propio Hospital activo.",
+                        Objetivo.HOSPITALES, 1, null, recompensa(50, 50, 40, 100, 20, 0, 10, 0))));
 
         public final String label, premisa;
         public final Perfil perfil;
@@ -407,6 +428,7 @@ public final class Historia {
             case SIN_INFECCION -> estado.infectados() == 0 ? 1 : 0;
             case SOLVENTE -> estado.sinPagar() ? 0 : 1;
             case SIN_APAGON -> estado.apagon() ? 0 : 1;
+            case RUINAS -> Math.max(0, estado.ruinas());
         };
     }
 
@@ -524,14 +546,16 @@ public final class Historia {
             case CHISPA -> (e.laboratorios() < 1 ? 4 : 0) + (e.investigaciones() < 1 ? 3 : 0)
                     + (e.escuelas() < 1 ? 2 : 0);
             case DESPENSA -> (e.productores() < 3 ? 2 : 0) + (food < 120 ? 3 : 0) + (iron < 80 ? 2 : 0);
+            case CAIDA -> e.ruinas() == 0 ? 6 : 0;
         };
     }
 
     private static Arco elegirSiguienteArco(Arco anterior, Estado e, long seed, int arcosCompletados) {
         if (arcosCompletados == 0 && anterior == null) return Arco.RECONSTRUCCION;
         List<Arco> candidatos = new ArrayList<>();
+        if (anterior == Arco.RECONSTRUCCION && arcosCompletados == 1 && e.ruinas() >= 0) return Arco.CAIDA;
         for (Arco a : Arco.values()) {
-            if (a != anterior) candidatos.add(a);
+            if (a != anterior && (a != Arco.CAIDA || e.ruinas() >= 0)) candidatos.add(a);
         }
         if (candidatos.isEmpty()) return Arco.RECONSTRUCCION;
         int max = Integer.MIN_VALUE;

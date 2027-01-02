@@ -131,6 +131,8 @@ public class Colony extends SavedData {
     private static final int CLEAR_SLICE = 5;  // capas que derriba cada paso de limpieza
     private static final int CLEAR_BLASTS = 4; // máximo de explosiones por paso, entre todas las limpiezas
     private static final int RESOURCES = Economy.Resource.values().length;
+    private final int[] industry = new int[Industria.Producto.values().length];
+    private final Map<Long, Long> extractors = new java.util.HashMap<>(); // extractor -> desde cuándo acumula
 
     /** Limpieza en curso: from es la esquina a nivel del suelo. */
     private static final class Clearing {
@@ -174,6 +176,7 @@ public class Colony extends SavedData {
     private int population, cycleSeconds;
     private final Garrison garrison = new Garrison();
     private int rescued; // sobrevivientes acogidos; lo guarda Ruins
+    private int recuperadas = -1; // edificios de ciudad recuperados; -1 si el mundo no tiene ciudades
     private final Map<Cell, int[]> surveys = new HashMap<>(); // conteo de terreno por módulo
     private int surveyCursor;
     private long day = -1;   // último día de Minecraft cobrado
@@ -248,6 +251,12 @@ public class Colony extends SavedData {
         c.stone = tag.getInt("stone");
         c.food = tag.getInt("food");
         c.gold = tag.getInt("gold");
+        int[] made = tag.getIntArray("industria");
+        System.arraycopy(made, 0, c.industry, 0, Math.min(made.length, c.industry.length));
+        CompoundTag loot = tag.getCompound("nether");
+        for (String id : loot.getAllKeys()) c.netherLoot.put(id, loot.getInt(id));
+        long[] drills = tag.getLongArray("extractores");
+        for (int i = 0; i + 1 < drills.length; i += 2) c.extractors.put(drills[i], drills[i + 1]);
         if (tag.getIntArray("survivalStock").length == Economy.Resource.values().length) {
             c.survivalStock = tag.getIntArray("survivalStock");
         }
@@ -386,6 +395,12 @@ public class Colony extends SavedData {
 
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        CompoundTag netherTag = new CompoundTag();
+        netherLoot.forEach(netherTag::putInt);
+        tag.put("nether", netherTag);
+        tag.putIntArray("industria", industry.clone());
+        tag.putLongArray("extractores", extractors.entrySet().stream()
+                .flatMapToLong(e -> java.util.stream.LongStream.of(e.getKey(), e.getValue())).toArray());
         tag.put("garrison", garrison.save());
         tag.putLong("researched", researched);
         if (survivalStock != null) tag.putIntArray("survivalStock", survivalStock);
@@ -797,6 +812,11 @@ public class Colony extends SavedData {
         for (BlockPos p : BlockPos.betweenClosed(from.above(oldHeight), from.offset(side - 1, newHeight - 1, side - 1))) {
             if (!level.getBlockState(p).canBeReplaced()) return "Hay bloques encima del edificio";
         }
+
+        int panels = b.level + 1 >= 3 ? 6 * b.type.size : 0;
+        String noPanels = lacks(level, Industria.Producto.PANEL, panels);
+        if (noPanels != null) return noPanels;
+        spend(level, Industria.Producto.PANEL, panels);
 
         int[] spent = spent(level, b);
         spent[Economy.Resource.WOOD.ordinal()] += woodCost;
@@ -1749,6 +1769,7 @@ public class Colony extends SavedData {
             log("Destruido: " + b.type.label + " " + where(b));
             turnOccupants(level, b);
             if (b.type == BuildingType.TOWN_HALL) townHallLost = true;
+            Derrumbe.golpe(level, corner(b.cx, b.cz), b.type.size * CELL, 8, b.type == BuildingType.GAS);
             if (!b.type.hasDefense()) {
                 BlockPos at = corner(b.cx, b.cz).offset(CELL / 2, 2, CELL / 2);
                 CombatFx.send(level, CombatFx.Kind.COLLAPSE, at, Block.getId(Blocks.STONE_BRICKS.defaultBlockState()));
@@ -1794,6 +1815,20 @@ public class Colony extends SavedData {
         }
         setDirty();
         return true;
+    }
+
+    /** Daño de un derrumbe cercano. No llega a infectar: eso solo lo hace la horda. */
+    void splash(ServerLevel level, double x, double z, double radius, int amount) {
+        for (Building b : List.copyOf(buildings)) {
+            if (!buildings.contains(b) || b.health <= 0) continue;
+            BlockPos from = corner(b.cx, b.cz);
+            int side = b.type.size * CELL;
+            double dx = Math.max(0, Math.max(from.getX() - x, x - from.getX() - side));
+            double dz = Math.max(0, Math.max(from.getZ() - z, z - from.getZ() - side));
+            if (Math.hypot(dx, dz) > radius) continue;
+            int hit = b.type.hasDefense() ? Math.min(amount, b.defense - 1) : amount;
+            if (hit > 0) damage(level, from.offset(side / 2, 1, side / 2), hit);
+        }
     }
 
     /** La muralla, puerta o torre sin vida se viene abajo y deja el lote libre, sin reembolso. */
@@ -2238,9 +2273,12 @@ public class Colony extends SavedData {
 
     public void tick(ServerLevel level) {
         rescued = Ruins.get(level).rescued();
+        recuperadas = FronteraHorde.isFrontera(level) || CityWorldBridge.available()
+                ? Ruins.get(level).owned() : -1;
         clockTime = level.getDayTime();
         timer++;
         boolean second = timer % 20 == 0;
+        if (timer % Nether.CYCLE_TICKS == 0) expeditions(level);
         List<UUID> online = List.of();
         if (second) {
             online = onlineIds(level);
@@ -2705,7 +2743,11 @@ public class Colony extends SavedData {
         if (p.runway > 0 && runway(b, p.runway) == null) {
             return "Necesita " + p.runway + " tramos de pista rectos junto al aeropuerto";
         }
+        int parts = p.isVehicle() ? Math.max(2, p.cost()[Economy.Resource.IRON.ordinal()] / 20) : 0;
+        String noParts = lacks(player.serverLevel(), Industria.Producto.PIEZA, parts);
+        if (noParts != null) return noParts;
         if (!pay(p.cost())) return "Faltan recursos";
+        spend(player.serverLevel(), Industria.Producto.PIEZA, parts);
         setDirty();
         if (p.isVehicle()) {
             b.order = p;
@@ -2781,7 +2823,7 @@ public class Colony extends SavedData {
         int humanDay = (int) Math.max(1L, Math.floorDiv(clockTime, 24000L) + 1L);
         return new Historia.Estado(humanDay, stock(), population, garrison.roster.size(), houses, producers,
                 labs, banks, hospitals, schools, walls, defenses, plants, investigations, infected,
-                daysSurvived, hall, unpaid, blackout(), origin != null || !buildings.isEmpty());
+                daysSurvived, hall, unpaid, blackout(), origin != null || !buildings.isEmpty(), recuperadas);
     }
 
     private Hitos.Snapshot snapshotHitos() {
@@ -3489,7 +3531,7 @@ public class Colony extends SavedData {
         }
         out.add("Catálogo fijo de Create (compra con /rtscolony tienda objeto <id>):");
         for (Tienda.Objeto obj : Tienda.catalogo()) {
-            out.add(" - " + obj.id() + " (" + obj.label() + "): " + Tienda.textoRecursos(obj.cost()));
+            out.add(" - " + obj.id() + " x" + obj.lote() + " (" + obj.label() + "): " + Tienda.textoRecursos(obj.cost()));
         }
         out.add("Para comprar una oferta: /rtscolony tienda oferta <1-" + ofertas.size() + ">.");
         return out;
@@ -3527,7 +3569,7 @@ public class Colony extends SavedData {
         if (!res.ok()) return res.mensaje();
         setStock(stock);
         setDirty();
-        ItemStack stack = new ItemStack(item, 1);
+        ItemStack stack = new ItemStack(item, obj.lote());
         if (!player.getInventory().add(stack)) player.drop(stack, false);
         log("Tienda: " + obj.label() + " entregado a " + player.getGameProfile().getName());
         return res.mensaje() + " Entregado a tu inventario.";
@@ -3540,7 +3582,7 @@ public class Colony extends SavedData {
     }
 
     /** Inicia una investigación; se paga al empezar y solo avanza con un Laboratorio activo. */
-    public String study(Research r) {
+    public String study(ServerLevel level, Research r) {
         if (r.lab() == BuildingType.WAR_LAB && !SwBridge.available()) return "Falta Superb Warfare";
         if (!hasLab(r)) {
             return "Necesitas un " + r.lab().label + " activo" + (r.labLevel > 1 ? " de nivel " + r.labLevel : "");
@@ -3549,7 +3591,13 @@ public class Colony extends SavedData {
         if (has(r)) return "Ya está investigado";
         if (studying != null) return "Ya se está investigando " + studying.label;
         if (!has(r.requires)) return "Antes investiga " + r.requires.label;
+        int circuits = r.labLevel >= 2 ? 4 * r.labLevel : 0, cells = r.labLevel >= 3 ? 3 : 0;
+        String missing = lacks(level, Industria.Producto.CIRCUITO, circuits);
+        if (missing == null) missing = lacks(level, Industria.Producto.CELDA, cells);
+        if (missing != null) return missing;
         if (!pay(r.cost())) return "Faltan recursos";
+        spend(level, Industria.Producto.CIRCUITO, circuits);
+        spend(level, Industria.Producto.CELDA, cells);
         studying = r;
         studiedPoints = 0;
         setDirty();
@@ -3562,6 +3610,107 @@ public class Colony extends SavedData {
 
     private boolean hasLab(Research r) {
         return buildings.stream().anyMatch(b -> b.type == r.lab() && b.usable() && b.level >= r.labLevel);
+    }
+
+    // ---------- Nether ----------
+
+    private final Map<String, Integer> netherLoot = new java.util.LinkedHashMap<>();
+
+    private void expeditions(ServerLevel level) {
+        if (blackout()) return;
+        java.util.Random random = new java.util.Random(level.getRandom().nextLong());
+        for (Building b : buildings) {
+            if (b.type != BuildingType.NETHER_PORTAL || !b.usable() || !b.complete) continue;
+            if (food < Nether.FOOD * b.level) continue; // sin provisiones no salen
+            food -= Nether.FOOD * b.level;
+            Nether.expedition(random, b.level)
+                    .forEach((id, n) -> netherLoot.merge(id, n, (a, c) -> Math.min(Nether.CAP, a + c)));
+            setDirty();
+        }
+    }
+
+    /** Entrega el botín al jugador que está junto a un Portal. */
+    String collectNether(ServerPlayer player) {
+        boolean near = buildings.stream().anyMatch(b -> b.type == BuildingType.NETHER_PORTAL && b.usable()
+                && b.complete && b.distanceSqr(player.blockPosition()) <= Nether.REACH * Nether.REACH);
+        if (!near) return "Acércate a un Portal activo (" + Nether.REACH + " bloques)";
+        if (netherLoot.isEmpty()) return "Las expediciones aún no traen nada";
+        int total = 0;
+        for (var entry : netherLoot.entrySet()) {
+            Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(entry.getKey()));
+            if (item == Items.AIR) continue; // de un mod que no está
+            for (int left = entry.getValue(); left > 0; ) {
+                ItemStack stack = new ItemStack(item);
+                int n = Math.min(left, stack.getMaxStackSize());
+                stack.setCount(n);
+                left -= n;
+                total += n;
+                if (!player.getInventory().add(stack)) player.drop(stack, false);
+            }
+        }
+        netherLoot.clear();
+        setDirty();
+        return "Recogiste " + total + " objetos del Nether";
+    }
+
+    /** Lo que un embudo puede sacar por la salida de ese Portal. */
+    int netherStored(BlockPos pos, String id) {
+        Building b = at(pos);
+        if (b == null || b.type != BuildingType.NETHER_PORTAL || !b.usable() || !b.complete) return 0;
+        return netherLoot.getOrDefault(id, 0);
+    }
+
+    void netherTake(String id, int amount) {
+        netherLoot.computeIfPresent(id, (k, n) -> n > amount ? n - amount : null);
+        setDirty();
+    }
+
+    // ---------- Industria ----------
+
+    int industry(Industria.Producto p) {
+        return industry[p.ordinal()];
+    }
+
+    /** null si alcanza (o no se exige); si no, el mensaje para el jugador. */
+    String lacks(ServerLevel level, Industria.Producto p, int amount) {
+        if (amount <= 0 || !Industria.active(level) || industry[p.ordinal()] >= amount) return null;
+        return "Faltan " + p.label + " de tus fábricas (" + industry[p.ordinal()] + "/" + amount + ")";
+    }
+
+    /** Gasta lo que lacks ya comprobó. */
+    void spend(ServerLevel level, Industria.Producto p, int amount) {
+        if (amount <= 0 || !Industria.active(level)) return;
+        industry[p.ordinal()] = Math.max(0, industry[p.ordinal()] - amount);
+        setDirty();
+    }
+
+    /** Solo un muelle conectado al Ayuntamiento recibe productos. */
+    int industryAdd(BlockPos pos, Industria.Producto p, int amount, boolean simulate) {
+        Building b = depotAt(pos);
+        if (b == null || remote(b)) return 0;
+        int n = Math.max(0, Math.min(amount, Industria.CAP - industry[p.ordinal()]));
+        if (!simulate && n > 0) {
+            industry[p.ordinal()] += n;
+            setDirty();
+        }
+        return n;
+    }
+
+    /** Unidades que el extractor ha acumulado (máximo 64); take las consume. */
+    int extract(BlockPos pos, long now, int ticksEach, int amount, boolean take) {
+        long since = extractors.computeIfAbsent(pos.asLong(), k -> now);
+        since = Math.max(since, now - 64L * ticksEach);
+        int n = (int) Math.max(0, Math.min(amount, (now - since) / ticksEach));
+        if (take && n > 0) {
+            extractors.put(pos.asLong(), since + (long) n * ticksEach);
+            setDirty();
+        }
+        return n;
+    }
+
+    /** Munición que pide reclutar: las armas posteriores a la fusilería. */
+    private static int ammoBoxes(UnitKind kind) {
+        return kind.gun != null && kind.research != Research.RIFLES ? 2 : 0;
     }
 
     /** Cobra un costo en el orden de Economy.Resource; no cobra nada si no alcanza. */
@@ -3601,6 +3750,9 @@ public class Colony extends SavedData {
         if (garrison.used() + kind.supply() > armyLimit()) return "Límite de ejército alcanzado";
         if (population < kind.supply()) return "Faltan habitantes";
         if (wood < kind.wood || stone < kind.stone || food < kind.food) return "Faltan recursos";
+        String noAmmo = lacks(player.serverLevel(), Industria.Producto.MUNICION, ammoBoxes(kind));
+        if (noAmmo != null) return noAmmo;
+        spend(player.serverLevel(), Industria.Producto.MUNICION, ammoBoxes(kind));
         wood -= kind.wood;
         stone -= kind.stone;
         food -= kind.food;
@@ -3629,6 +3781,8 @@ public class Colony extends SavedData {
         stone += job.kind.stone;
         food += job.kind.food;
         population += job.kind.supply();
+        int box = Industria.Producto.MUNICION.ordinal();
+        if (industry[box] > 0) industry[box] = Math.min(Industria.CAP, industry[box] + ammoBoxes(job.kind));
     }
 
     public void cancelTraining(int cx, int cz, int index) {

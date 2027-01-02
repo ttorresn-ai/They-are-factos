@@ -24,7 +24,7 @@ public final class TroopNet {
     public static List<Unit> units = List.of();
 
     public record Unit(UUID id, double x, double y, double z, int kind, float health, float maxHealth, int stance,
-            int posture, boolean rearguard) {}
+            int posture, boolean rearguard, List<Rutas.Paso> route) {}
 
     public record Troops(List<Unit> list) implements CustomPacketPayload {
         public static final Type<Troops> TYPE = TroopNet.type("troops");
@@ -42,6 +42,14 @@ public final class TroopNet {
                         buf.writeVarInt(u.stance());
                         buf.writeVarInt(u.posture());
                         buf.writeBoolean(u.rearguard());
+                        buf.writeVarInt(u.route().size());
+                        for (Rutas.Paso s : u.route()) {
+                            buf.writeFloat((float) s.x());
+                            buf.writeFloat((float) s.y());
+                            buf.writeFloat((float) s.z());
+                            buf.writeByte(s.tipo());
+                            buf.writeBoolean(s.nodo());
+                        }
                     }
                 },
                 buf -> {
@@ -49,7 +57,7 @@ public final class TroopNet {
                     for (int i = buf.readVarInt(); i > 0; i--) {
                         list.add(new Unit(buf.readUUID(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
                                 buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readVarInt(), buf.readVarInt(),
-                                buf.readBoolean()));
+                                buf.readBoolean(), readRoute(buf)));
                     }
                     return new Troops(list);
                 });
@@ -74,6 +82,16 @@ public final class TroopNet {
         List<UUID> ids = new ArrayList<>();
         for (int i = 0; i < size; i++) ids.add(buf.readUUID());
         return ids;
+    }
+
+    private static List<Rutas.Paso> readRoute(RegistryFriendlyByteBuf buf) {
+        int size = buf.readVarInt();
+        List<Rutas.Paso> route = new ArrayList<>();
+        for (int i = 0; i < size; i++) {
+            route.add(new Rutas.Paso(buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readByte(),
+                    buf.readBoolean()));
+        }
+        return route;
     }
 
     public static final int STOP = 0, HOLD = 1, DISMISS = 2, BOARD = 3, RESUPPLY = 4;
@@ -229,8 +247,8 @@ public final class TroopNet {
 
     public static final int MOVE = 0, ATTACK = 1, PATROL = 2;
 
-    public record Order(List<UUID> ids, int x, int z, int mode, boolean queue, int formation)
-            implements CustomPacketPayload {
+    public record Order(List<UUID> ids, int x, int z, int mode, boolean queue, int formation, float rumbo,
+            int frente) implements CustomPacketPayload {
         public static final Type<Order> TYPE = TroopNet.type("order");
         public static final StreamCodec<RegistryFriendlyByteBuf, Order> CODEC = StreamCodec.of(
                 (buf, o) -> {
@@ -240,9 +258,11 @@ public final class TroopNet {
                     buf.writeVarInt(o.mode);
                     buf.writeBoolean(o.queue);
                     buf.writeVarInt(o.formation);
+                    buf.writeFloat(o.rumbo);
+                    buf.writeVarInt(o.frente);
                 },
                 buf -> new Order(readIds(buf), buf.readInt(), buf.readInt(), buf.readVarInt(), buf.readBoolean(),
-                        buf.readVarInt()));
+                        buf.readVarInt(), buf.readFloat(), buf.readVarInt()));
 
         @Override
         public Type<Order> type() {
@@ -381,7 +401,7 @@ public final class TroopNet {
             if (player.level().dimension() != Level.OVERWORLD) return;
             Research[] all = Research.values();
             if (payload.research() < 0 || payload.research() >= all.length) return;
-            say(player, Colony.get(player.serverLevel()).study(all[payload.research()]));
+            say(player, Colony.get(player.serverLevel()).study(player.serverLevel(), all[payload.research()]));
         }));
         registrar.playToServer(Order.TYPE, Order.CODEC, (payload, context) -> context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player) || !allowed(player)) return;
@@ -410,7 +430,8 @@ public final class TroopNet {
                 return;
             }
             if (!com.ejemplo.rtscolony.army.Army.order(player, payload.ids(), ground, payload.mode() == ATTACK || ruin != null && ruin.target() != null,
-                    payload.mode() == PATROL, payload.queue(), payload.formation())) {
+                    payload.mode() == PATROL, payload.queue(), payload.formation(),
+                    payload.rumbo(), Math.clamp(payload.frente(), 0, 64))) {
                 say(player, "No se pudo dar la orden");
             } else {
                 CombatFx.send(player.serverLevel(), payload.mode() == ATTACK ? CombatFx.Kind.ORDER_ATTACK
@@ -540,7 +561,8 @@ public final class TroopNet {
                 if (owner != null) {
                     owned.computeIfAbsent(owner, k -> new ArrayList<>())
                             .add(new Unit(e.getUUID(), e.getX(), e.getY(), e.getZ(), s.kind().ordinal(),
-                                    s.getHealth(), s.getMaxHealth(), s.stance(), s.posture(), s.rearguard()));
+                                    s.getHealth(), s.getMaxHealth(), s.stance(), s.posture(), s.rearguard(),
+                                    s.mapRoute()));
                 }
             }
         }

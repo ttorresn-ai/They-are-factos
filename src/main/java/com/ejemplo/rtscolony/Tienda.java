@@ -20,9 +20,13 @@ public final class Tienda {
     public static final int OFERTAS_POR_ROTACION = 4;
 
     /** Pieza del catálogo fijo de Create; coste en el orden de {@link Economy.Resource}. */
-    public record Objeto(String id, String label, int[] cost) {
+    public record Objeto(String id, String label, int[] cost, int lote) {
         public Objeto {
             cost = cost.clone();
+        }
+
+        public Objeto(String id, String label, int[] cost) {
+            this(id, label, cost, 1);
         }
 
         @Override
@@ -64,7 +68,18 @@ public final class Tienda {
             new Objeto("create:precision_mechanism", "Mecanismo de precisión", cost(0, 0, 0, 80, 25, 0, 20, 0)),
             new Objeto("create:electron_tube", "Válvula electrónica", cost(0, 0, 0, 30, 0, 8, 12, 0)),
             new Objeto("create:propeller", "Hélice", cost(0, 0, 0, 45, 15, 0, 12, 0)),
-            new Objeto("create:brass_casing", "Carcasa de latón", cost(0, 0, 0, 50, 10, 0, 15, 0)));
+            new Objeto("create:brass_casing", "Carcasa de latón", cost(0, 0, 0, 50, 10, 0, 15, 0)),
+            new Objeto("create:water_wheel", "Rueda hidráulica", cost(40,0,0,15,0,0,0,0), 2),
+            new Objeto("create:andesite_casing", "Carcasa de andesita", cost(10,0,0,5,2,0,0,0), 4),
+            new Objeto("create:belt_connector", "Cinta transportadora", cost(10,0,0,10,0,0,0,0), 4),
+            new Objeto("create:andesite_funnel", "Embudo de andesita", cost(0,0,0,10,4,0,0,0), 2),
+            new Objeto("create:depot", "Depósito de Create", cost(0,10,0,5,2,0,0,0), 1),
+            new Objeto("create:basin", "Cuenco", cost(0,10,0,10,8,0,0,0), 1),
+            new Objeto("create:mechanical_mixer", "Mezclador mecánico", cost(10,0,0,30,12,0,4,0), 1),
+            new Objeto("create:mechanical_press", "Prensa mecánica", cost(10,0,0,30,20,0,0,0), 1),
+            new Objeto("create:crushing_wheel", "Rueda trituradora", cost(0,40,0,40,15,0,0,0), 2),
+            new Objeto("create:blaze_burner", "Quemador (para recetas con calor)", cost(0,20,0,60,15,20,0,0), 1),
+            new Objeto("create:wrench", "Llave de Create", cost(10,0,0,10,6,0,0,0), 1));
 
     /** Semilla del catálogo rotatorio; stock mínimo y máximo de packs. */
     private record Semilla(int resource, int lote, int[] cost, int stockMin, int stockMax) {}

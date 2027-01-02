@@ -56,3 +56,37 @@
 - Solo los zombis de una oleada van siempre al Ayuntamiento; el resto vaga y persigue lo que tenga cerca.
 - Los ataques de nidos, las hordas por ruido y las de Hordes Overhaul siguen atacando la ciudad.
 - Sin probar en el juego.
+
+## Combate visible y ataques propios (sin probar en juego ni compilar contra NeoForge)
+- Los disparos contra zombis-punto ahora muestran encaramiento, animación, proyectil, impacto y muerte.
+- Los puntos cercanos a soldados se convierten en entidad primero.
+- Cada unidad tiene efecto propio (client/FirmaRender); Cohetero, Mortero y Caminante dañan al caer el proyectil (Proyectiles).
+- Lancero atraviesa a un segundo enemigo, Antidisturbios empuja, Sabueso ralentiza. Dron y Torreta ya no lanzan flechas.
+
+## Formaciones con recuadros de posición (sin probar en juego ni compilar contra NeoForge)
+- Clic derecho y arrastrar: la línea marca el frente (orientación y ancho). Clic corto: orden normal.
+- Recuadros en el suelo por rol, con marca de hacia dónde mira cada unidad (solo vista 3D, no en el mapa).
+- Cada puesto usa la altura de su suelo, las unidades llegan al punto exacto, miran al frente y no rompen filas solas.
+
+## Obediencia (sin probar en juego)
+- La orden de mover tiene prioridad sobre la postura y el combate.
+
+## Aparición de zombis (sin probar en juego)
+- Punto a entidad 4 veces por segundo, hasta 80 por segundo (antes 40 en una sola pasada).
+- No se convierte lo que el cliente no podría recibir: se ve como silueta en la cámara RTS.
+- Altura para ver entidades en cámara RTS: 22 -> 48 bloques.
+
+## Fortificar y disparar a través (sin probar en juego)
+- Todas las tropas pueden entrar en torres y murallas (perros y máquinas incluidos). Las grandes llenan el tramo.
+- Cuerpo a cuerpo atrincheradas arrojan proyectiles (alcance 6 + ventaja del edificio).
+- Reglas en UnitKind (ranged, coverRange, garrisonCost): las unidades nuevas las heredan.
+
+## Rutas de las unidades elegidas (sin probar en juego ni compilar contra NeoForge)
+- Las unidades seleccionadas con orden dibujan su ruta: verde mover, rojo atacar, celeste patrulla, con una marca en cada destino (incluidas las órdenes encadenadas).
+- Se ve en vista 3D y en el mapa; se actualiza cada segundo. Máximo 48 rutas a la vez.
+
+## Optimizaciones (sin probar en juego, compilar ni medir)
+- Marcadores de tropas, zombis-punto y rutas se dibujan en un solo lote.
+- La red envía las rutas con float en vez de double (26 → 14 bytes por punto).
+- Las unidades a distancia sin blanco buscan cada 5 ticks en vez de cada 2.
+- Médico e Ingeniero sin heridos a su alcance vuelven a mirar a los 5 ticks, no en el siguiente.

@@ -1,0 +1,29 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "rtscolony:componente"
+    },
+    {
+      "tag": "c:ingots/iron"
+    },
+    {
+      "tag": "c:ingots/iron"
+    },
+    {
+      "item": "rtscolony:plastico"
+    }
+  ],
+  "results": [
+    {
+      "id": "rtscolony:pieza_mecanica"
+    }
+  ],
+  "heat_requirement": "heated"
+}

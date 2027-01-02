@@ -1,5 +1,6 @@
 package com.ejemplo.rtscolony.army;
 
+import com.ejemplo.rtscolony.Rutas;
 import com.ejemplo.rtscolony.Colony;
 import com.ejemplo.rtscolony.RtsColony;
 import com.ejemplo.rtscolony.Ruins;
@@ -328,9 +329,29 @@ public final class VirtualArmy extends SavedData {
         units.forEach((id, u) -> {
             if (u.owner.equals(player.getUUID())) {
                 list.add(new TroopNet.Unit(id, u.pos.x, u.pos.y, u.pos.z, u.kind.ordinal(), u.health, u.maxHealth,
-                        STANCE, u.posture, u.rearguard));
+                        STANCE, u.posture, u.rearguard, mapRoute(u)));
             }
         });
+    }
+
+    private static List<Rutas.Paso> mapRoute(Unit u) {
+        List<Rutas.Paso> out = new ArrayList<>();
+        if (u.hold) return out;
+        if (u.patrol != null) {
+            var points = u.patrol.puntos();
+            int way = u.patrol.sentido();
+            for (int i = u.patrol.indice(); i >= 0 && i < points.size(); i += way) {
+                var p = points.get(i);
+                out.add(new Rutas.Paso(p.x(), p.y(), p.z(), Rutas.PATRULLAR, false));
+            }
+        } else {
+            int type = u.attack ? Rutas.ATACAR : Rutas.MOVER;
+            for (Vec3 p : u.route) {
+                if (out.size() >= Rutas.MAX_PASOS) break;
+                out.add(new Rutas.Paso(p.x, p.y, p.z, type, false));
+            }
+        }
+        return out;
     }
 
     // ---------- Guardado ----------

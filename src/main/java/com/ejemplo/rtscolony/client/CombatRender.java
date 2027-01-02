@@ -105,6 +105,7 @@ final class CombatRender {
             }
             case BOMB -> life = Math.max(1, fx.data());
             case ARC -> life = 6;
+            case FIRMA -> life = FirmaRender.start(level, fx);
             case EXPLOSION -> {
                 life = 16;
                 add(level, ParticleTypes.EXPLOSION_EMITTER, p, Vec3.ZERO);
@@ -207,6 +208,8 @@ final class CombatRender {
                 Vec3 head = arc(e.fx.from(), e.fx.to(), k);
                 add(mc.level, ParticleTypes.FLAME, head, Vec3.ZERO);
                 add(mc.level, ParticleTypes.CAMPFIRE_COSY_SMOKE, head, Vec3.ZERO);
+            } else if (e.fx.kind() == CombatFx.Kind.FIRMA) {
+                FirmaRender.tick(mc.level, e.fx, k);
             } else if (e.fx.kind() == CombatFx.Kind.BOMB) {
                 add(mc.level, ParticleTypes.SMOKE, e.fx.from().lerp(e.fx.to(), k * k), Vec3.ZERO);
             }
@@ -223,7 +226,7 @@ final class CombatRender {
     }
 
     /** Trayectoria balística entre dos puntos, k de 0 a 1. */
-    private static Vec3 arc(Vec3 a, Vec3 b, double k) {
+    static Vec3 arc(Vec3 a, Vec3 b, double k) {
         return a.lerp(b, k).add(0, Math.sin(k * Math.PI) * Math.min(60, a.distanceTo(b) * 0.35), 0);
     }
 
@@ -285,6 +288,7 @@ final class CombatRender {
                     beam(a.lerp(b, k * k), a.lerp(b, k * k).add(0, 1.2, 0), 0.3, 255, 150, 70, 220);
                     ring(b.add(0, 0.2, 0), 4 * (1 - k) + 1, 0.15, 255, 60, 40, 150); // marca del blanco
                 }
+                case FIRMA -> FirmaRender.render(e.fx, k, fade);
                 case ARC -> {
                     Vec3 last = a;
                     for (int i = 1; i <= 6; i++) { // rayo quebrado que cambia cada tick
@@ -351,7 +355,7 @@ final class CombatRender {
     }
 
     /** Barra plana que mira a la cámara, más fina en los extremos. */
-    private static void beam(Vec3 a, Vec3 b, double width, int r, int g, int bl, int alpha) {
+    static void beam(Vec3 a, Vec3 b, double width, int r, int g, int bl, int alpha) {
         Vec3 side = b.subtract(a).cross(a.subtract(cam));
         if (side.lengthSqr() < 1.0E-8) return;
         side = side.normalize().scale(width);
@@ -359,7 +363,7 @@ final class CombatRender {
         quad(a, mid.add(side), b, mid.subtract(side), r, g, bl, alpha);
     }
 
-    private static void ring(Vec3 c, double radius, double width, int r, int g, int b, int alpha) {
+    static void ring(Vec3 c, double radius, double width, int r, int g, int b, int alpha) {
         int steps = 28;
         for (int i = 0; i < steps; i++) {
             double a0 = Math.PI * 2 * i / steps, a1 = Math.PI * 2 * (i + 1) / steps;
@@ -392,7 +396,7 @@ final class CombatRender {
         if (!state.isAir()) burst(level, new BlockParticleOption(ParticleTypes.BLOCK, state), fx.from(), count, speed);
     }
 
-    private static void burst(ClientLevel level, ParticleOptions type, Vec3 p, int count, double speed) {
+    static void burst(ClientLevel level, ParticleOptions type, Vec3 p, int count, double speed) {
         RandomSource r = level.random;
         for (int i = 0; i < count; i++) {
             add(level, type, p.add(jitter(r, 0.5), jitter(r, 0.5), jitter(r, 0.5)),
@@ -400,7 +404,7 @@ final class CombatRender {
         }
     }
 
-    private static void add(ClientLevel level, ParticleOptions type, Vec3 p, Vec3 v) {
+    static void add(ClientLevel level, ParticleOptions type, Vec3 p, Vec3 v) {
         level.addParticle(type, true, p.x, p.y, p.z, v.x, v.y, v.z);
     }
 
